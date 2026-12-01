@@ -317,9 +317,40 @@ async def test_environment_build_cache_prune_settings_and_trigger(mock_client, m
             "reservedSpace": 2 * 1024**3,
         }
 
+        # Partial update preserves existing enabled schedule instead of resetting to defaults
+        respx.get("http://dockhand.test/api/environments/1/build-cache-prune").mock(
+            return_value=Response(
+                200,
+                json={
+                    "settings": {
+                        "enabled": True,
+                        "cronExpression": "0 4 * * 0",
+                        "pruneMode": "all",
+                        "until": "336h",
+                    }
+                },
+            )
+        )
+        await update_environment_build_cache_prune_settings(
+            environment_id=1,
+            ctx=mock_ctx,
+            until="24h",
+        )
+        partial_body = json.loads(post_route.calls.last.request.content)
+        assert partial_body == {
+            "enabled": True,
+            "cronExpression": "0 4 * * 0",
+            "pruneMode": "all",
+            "until": "24h",
+        }
+
         triggered = await trigger_environment_build_cache_prune(environment_id=1, ctx=mock_ctx)
         assert put_route.called
         assert triggered["success"] is True
+
+    from dockhand_mcp.tools import get_tool_annotations
+    assert get_tool_annotations("update_environment_build_cache_prune_settings").destructiveHint is True
+    assert get_tool_annotations("trigger_environment_build_cache_prune").destructiveHint is True
 
     with pytest.raises(ValueError, match="Invalid prune_mode"):
         await update_environment_build_cache_prune_settings(

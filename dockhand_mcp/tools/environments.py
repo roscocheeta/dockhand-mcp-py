@@ -258,29 +258,31 @@ async def update_environment_build_cache_prune_settings(
         until: Optional age filter (e.g. '336h', '24h').
         reserved_space: Optional cache size to keep, as bytes (> 0) or size string (e.g. '2g', '512m').
     """
-    body: dict = {}
+    updates: dict = {}
     if enabled is not None:
-        body["enabled"] = enabled
+        updates["enabled"] = enabled
     if cron_expression is not None:
-        body["cronExpression"] = cron_expression
+        updates["cronExpression"] = cron_expression
     if prune_mode is not None:
         mode = prune_mode.strip().lower()
         if mode not in _VALID_BUILD_CACHE_PRUNE_MODES:
             raise ValueError(
                 f"Invalid prune_mode {prune_mode!r}; expected one of {sorted(_VALID_BUILD_CACHE_PRUNE_MODES)}."
             )
-        body["pruneMode"] = mode
+        updates["pruneMode"] = mode
     if until is not None and until.strip():
-        body["until"] = until.strip()
+        updates["until"] = until.strip()
     if reserved_space is not None:
-        body["reservedSpace"] = parse_memory_bytes(reserved_space, allow_zero=False)
+        updates["reservedSpace"] = parse_memory_bytes(reserved_space, allow_zero=False)
 
     client = ctx.request_context.lifespan_context["dockhand"]
     resolved_id = await client.resolve_environment_id(environment_id)
-    return await client.post(
-        f"/api/environments/{encode_path(str(resolved_id))}/build-cache-prune",
-        json=body,
-    )
+    path = f"/api/environments/{encode_path(str(resolved_id))}/build-cache-prune"
+    existing_resp = await client.get(path)
+    existing = existing_resp.get("settings", {}) if isinstance(existing_resp, dict) else {}
+    body = {k: v for k, v in existing.items() if k in ("enabled", "cronExpression", "pruneMode", "until", "reservedSpace")}
+    body.update(updates)
+    return await client.post(path, json=body)
 
 async def trigger_environment_build_cache_prune(
     environment_id: int | None = None,
