@@ -1,0 +1,160 @@
+{
+  "dockhand_version": "v1.0.60",
+  "endpoints": {
+    "health": {
+      "method": "GET",
+      "path": "/api/health",
+      "content_type": "application/json",
+      "response": {
+        "status": "ok",
+        "version": "1.0.60"
+      }
+    },
+    "system": {
+      "method": "GET",
+      "path": "/api/system",
+      "content_type": "application/json",
+      "response": {
+        "version": "1.0.60",
+        "dockerVersion": "27.3.1"
+      }
+    },
+    "environments": {
+      "method": "GET",
+      "path": "/api/environments",
+      "content_type": "application/json",
+      "response": [
+        {
+          "id": 1,
+          "name": "homelab-local",
+          "isDefault": true,
+          "hawserToken": "secret-hawser-tok-should-be-stripped",
+          "tlsKey": "-----BEGIN PRIVATE KEY-----"
+        }
+      ]
+    },
+    "containers": {
+      "method": "GET",
+      "path": "/api/containers",
+      "query": { "env": "1" },
+      "content_type": "application/json",
+      "response": [
+        {
+          "id": "abcdef1234567890abcdef1234567890",
+          "Names": ["/web-café"],
+          "Image": "nginx:1.27",
+          "State": "running",
+          "Status": "Up 3 days"
+        },
+        {
+          "id": "fedcba0987654321fedcba0987654321",
+          "Names": ["/api-prod"],
+          "Image": "ghcr.io/example/api:latest",
+          "State": "running",
+          "Status": "Up 1 day"
+        }
+      ]
+    },
+    "container_logs": {
+      "method": "GET",
+      "path": "/api/containers/{id}/logs",
+      "query": { "env": "1", "tail": "100" },
+      "content_type": "application/json",
+      "response": {
+        "logs": "2026-12-01T00:00:00Z INFO started web-café ✓\n2026-12-01T00:00:01Z INFO ready\n"
+      }
+    },
+    "stacks": {
+      "method": "GET",
+      "path": "/api/stacks",
+      "query": { "env": "1" },
+      "content_type": "application/json",
+      "response": [
+        {
+          "id": 10,
+          "name": "media-stack",
+          "status": "running",
+          "environmentId": 1
+        }
+      ]
+    },
+    "git_stacks": {
+      "method": "GET",
+      "path": "/api/git/stacks",
+      "content_type": "application/json",
+      "response": [
+        {
+          "id": 33,
+          "stackName": "radarr",
+          "url": "https://user:supersecret@github.com/org/homelab.git",
+          "branch": "main",
+          "syncStatus": "synced",
+          "environmentId": 1
+        }
+      ]
+    },
+    "vulnerabilities_count": {
+      "method": "GET",
+      "path": "/api/vulnerabilities/count",
+      "query": { "env": "1" },
+      "content_type": "application/json",
+      "response": {
+        "total": 4,
+        "summary": {
+          "critical": 1,
+          "high": 3,
+          "medium": 0,
+          "low": 0
+        },
+        "options": {
+          "images": ["nginx:1.27"],
+          "containers": ["web-café"],
+          "stacks": ["media-stack"]
+        }
+      }
+    },
+    "vulnerabilities_count_grouped": {
+      "method": "GET",
+      "path": "/api/vulnerabilities/count",
+      "query": { "env": "1", "groupBy": "container" },
+      "content_type": "application/json",
+      "response": {
+        "groupBy": "container",
+        "groups": [
+          {
+            "id": "abcdef123456",
+            "name": "web-café",
+            "image": "nginx:1.27",
+            "critical": 1,
+            "high": 3,
+            "medium": 0,
+            "low": 0,
+            "total": 4
+          }
+        ]
+      }
+    },
+    "build_cache_prune_settings": {
+      "method": "GET",
+      "path": "/api/environments/1/build-cache-prune",
+      "content_type": "application/json",
+      "response": {
+        "settings": {
+          "enabled": true,
+          "cronExpression": "0 3 * * 0",
+          "pruneMode": "dangling",
+          "until": "336h"
+        }
+      }
+    },
+    "prune_build_cache_job": {
+      "method": "POST",
+      "path": "/api/prune/build-cache",
+      "query": { "env": "1" },
+      "content_type": "application/json",
+      "response": {
+        "jobId": "prune-job-001"
+      }
+    }
+  }
+}

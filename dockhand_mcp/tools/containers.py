@@ -168,6 +168,8 @@ async def get_container_logs(
         f"/api/containers/{encode_path(container_id)}/logs",
         params=params,
     )
+    if data is None:
+        return ""
     if isinstance(data, dict) and "logs" in data:
         return data["logs"]
     return data if isinstance(data, str) else str(data)
@@ -234,6 +236,8 @@ async def get_container_file_content(
         f"/api/containers/{encode_path(container_id)}/files/content",
         params={"env": await client.resolve_environment_id(environment_id), "path": path},
     )
+    if content is None:
+        return ""
     if isinstance(content, str) and len(content.encode("utf-8")) > max_bytes:
         truncated = content.encode("utf-8")[:max_bytes].decode("utf-8", errors="ignore")
         return truncated + f"\n\n[...truncated at {max_bytes} bytes. Use max_bytes parameter to read more.]"

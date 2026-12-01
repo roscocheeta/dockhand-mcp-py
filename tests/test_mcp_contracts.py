@@ -221,3 +221,123 @@ class TestRegistrarAndServerEntrypoint:
         monkeypatch.setattr(server.mcp, "run", lambda: called.append(True))
         server.main()
         assert called == [True]
+
+
+class TestMCPClientSessionEndToEnd:
+    """In-memory MCP ClientSession protocol tests (initialize -> list_tools -> call_tool)."""
+
+    @pytest.mark.asyncio
+    async def test_client_session_protocol_errors_204_concurrency_and_env_filtering(
+        self, monkeypatch
+    ):
+        import asyncio
+        import json
+        from contextlib import asynccontextmanager
+        from mcp.shared.memory import create_connected_server_and_client_session
+        from dockhand_mcp.client import DockhandClient
+
+        # 1. Verify DOCKHAND_DISABLE_TOOLS & DOCKHAND_READ_ONLY parsed from real os.environ
+        monkeypatch.setenv("DOCKHAND_READ_ONLY", "true")
+        monkeypatch.setenv("DOCKHAND_DISABLE_TOOLS", " health_check , , get_host_info ")
+        ro_mcp = FastMCP("env-filter-check")
+        register_all_tools(ro_mcp)
+        ro_names = set(ro_mcp._tool_manager._tools.keys())
+        assert "health_check" not in ro_names
+        assert "get_host_info" not in ro_names
+        assert "delete_container" not in ro_names
+        assert "list_containers" in ro_names
+        monkeypatch.delenv("DOCKHAND_READ_ONLY", raising=False)
+        monkeypatch.delenv("DOCKHAND_DISABLE_TOOLS", raising=False)
+
+        # 2. Wire a real FastMCP server with lifespan -> ClientSession
+        with respx.mock(base_url="http://dockhand.test", assert_all_called=False) as router:
+            async def _slow_envs(_request):
+                await asyncio.sleep(0.02)
+                return Response(200, json=[{"id": 1, "name": "default", "isDefault": True}])
+
+            env_route = router.get("/api/environments").mock(side_effect=_slow_envs)
+            router.get("/api/containers").respond(
+                200,
+                json=[{"id": "c1", "Names": ["/web"], "Image": "nginx", "State": "running", "Status": "Up"}],
+            )
+            router.get("/api/stacks").respond(
+                200, json=[{"id": 1, "name": "app", "status": "running", "environmentId": 1}]
+            )
+            router.get("/api/images").respond(
+                200, json=[{"Id": "sha256:1234567890ab", "RepoTags": ["nginx:latest"]}]
+            )
+            router.get("/api/networks").respond(
+                200, json=[{"Id": "n1", "Name": "bridge", "Driver": "bridge", "Scope": "local"}]
+            )
+            router.get("/api/volumes").respond(
+                200, json={"Volumes": [{"Name": "v1", "Driver": "local", "Mountpoint": "/v1"}]}
+            )
+            router.get("/api/containers/c1/logs").respond(204)
+            router.get("/api/containers/c1/files/content").respond(204)
+            router.get("/api/changelog").respond(204)
+            router.post("/api/containers/c1/start").respond(204)
+            router.get("/api/health").respond(500, text="server exploded")
+
+            @asynccontextmanager
+            async def _test_lifespan(_srv: FastMCP):
+                async with DockhandClient("http://dockhand.test", api_token="tok_test") as c:
+                    yield {"dockhand": c}
+
+            srv = FastMCP("session-e2e", lifespan=_test_lifespan)
+            register_all_tools(srv, read_only=False, disabled_tools=frozenset())
+
+            async with create_connected_server_and_client_session(srv) as session:
+                await session.initialize()
+
+                # Cold-start concurrent env-optional calls must resolve /api/environments only ONCE
+                results = await asyncio.gather(
+                    session.call_tool("list_containers", {}),
+                    session.call_tool("list_stacks", {}),
+                    session.call_tool("list_images", {}),
+                    session.call_tool("list_networks", {}),
+                    session.call_tool("list_volumes", {}),
+                )
+                assert all(r.isError is False for r in results)
+                assert env_route.call_count == 1
+
+                # 204 No Content on -> str tools returns "" cleanly (no Pydantic outputSchema crash)
+                logs_res = await session.call_tool("get_container_logs", {"container_id": "c1"})
+                assert logs_res.isError is False
+                assert logs_res.content[0].text == ""
+
+                file_res = await session.call_tool(
+                    "get_container_file_content", {"container_id": "c1", "path": "/empty"}
+                )
+                assert file_res.isError is False
+                assert file_res.content[0].text == ""
+
+                cl_res = await session.call_tool("get_changelog", {})
+                assert cl_res.isError is False
+                assert cl_res.content[0].text == ""
+
+                # 204 No Content on -> dict tool succeeds
+                start_res = await session.call_tool("start_container", {"container_id": "c1"})
+                assert start_res.isError is False
+
+                # HTTP 500 surfaces as isError=True
+                err_res = await session.call_tool("health_check", {})
+                assert err_res.isError is True
+                assert "500" in err_res.content[0].text
+
+                # Invalid argument validation surfaces as isError=True
+                val_res = await session.call_tool("get_vulnerability_count", {"group_by": "invalid"})
+                assert val_res.isError is True
+                assert "Invalid group_by" in val_res.content[0].text
+
+                # Verify serialized token-budget truncation on huge exec output
+                router.post("/api/containers/c1/exec/run").respond(
+                    200, json={"stdout": "A" * 50000, "stderr": "", "exitCode": 0}
+                )
+                exec_res = await session.call_tool(
+                    "run_container_exec",
+                    {"container_id": "c1", "cmd": "cat big", "max_bytes": 512},
+                )
+                assert exec_res.isError is False
+                parsed_exec = json.loads(exec_res.content[0].text)
+                assert parsed_exec["truncated"] is True
+                assert len(exec_res.content[0].text) < 1024

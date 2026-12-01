@@ -1,0 +1,6 @@
+data: {"output": "Pulling images for stack..."}
+
+data:{"output": "Recreating containers..."}
+
+data: {"output": "Stack deployed ✓", "success": true}
+

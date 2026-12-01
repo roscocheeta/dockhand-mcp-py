@@ -30,6 +30,8 @@ async def get_changelog(ctx: Context = None, max_lines: int = 50) -> str:
     """Get the Dockhand version changelog. Truncated to max_lines (default 50) to save tokens."""
     client = ctx.request_context.lifespan_context["dockhand"]
     content = await client.get("/api/changelog")
+    if content is None:
+        return ""
     if isinstance(content, str):
         lines = content.splitlines()
         if len(lines) > max_lines:
