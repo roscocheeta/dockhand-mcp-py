@@ -267,3 +267,67 @@ async def test_environments_non_dict_and_non_list_fallbacks(mock_client, mock_ct
         assert res == {"environments": {"unexpected": True}}
 
 
+@pytest.mark.asyncio
+async def test_environment_build_cache_prune_settings_and_trigger(mock_client, mock_ctx):
+    import json
+    from dockhand_mcp.tools.environments import (
+        get_environment_build_cache_prune_settings,
+        update_environment_build_cache_prune_settings,
+        trigger_environment_build_cache_prune,
+    )
+
+    with respx.mock:
+        get_route = respx.get("http://dockhand.test/api/environments/1/build-cache-prune").mock(
+            return_value=Response(
+                200,
+                json={"settings": {"enabled": False, "cronExpression": "0 3 * * 0", "pruneMode": "dangling"}},
+            )
+        )
+        post_route = respx.post("http://dockhand.test/api/environments/1/build-cache-prune").mock(
+            return_value=Response(
+                200,
+                json={"success": True, "settings": {"enabled": True, "cronExpression": "0 4 * * 0", "pruneMode": "all"}},
+            )
+        )
+        put_route = respx.put("http://dockhand.test/api/environments/1/build-cache-prune").mock(
+            return_value=Response(200, json={"success": True})
+        )
+
+        got = await get_environment_build_cache_prune_settings(environment_id=1, ctx=mock_ctx)
+        assert get_route.called
+        assert got["settings"]["pruneMode"] == "dangling"
+
+        saved = await update_environment_build_cache_prune_settings(
+            environment_id=1,
+            ctx=mock_ctx,
+            enabled=True,
+            cron_expression="0 4 * * 0",
+            prune_mode="All",
+            until=" 336h ",
+            reserved_space="2g",
+        )
+        assert post_route.called
+        assert saved["success"] is True
+        body = json.loads(post_route.calls.last.request.content)
+        assert body == {
+            "enabled": True,
+            "cronExpression": "0 4 * * 0",
+            "pruneMode": "all",
+            "until": "336h",
+            "reservedSpace": 2 * 1024**3,
+        }
+
+        triggered = await trigger_environment_build_cache_prune(environment_id=1, ctx=mock_ctx)
+        assert put_route.called
+        assert triggered["success"] is True
+
+    with pytest.raises(ValueError, match="Invalid prune_mode"):
+        await update_environment_build_cache_prune_settings(
+            environment_id=1, ctx=mock_ctx, prune_mode="invalid"
+        )
+    with pytest.raises(ValueError, match="Invalid memory value"):
+        await update_environment_build_cache_prune_settings(
+            environment_id=1, ctx=mock_ctx, reserved_space=0
+        )
+
+

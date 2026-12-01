@@ -312,7 +312,7 @@ class TestSecurityHardening:
         mcp = FastMCP("test-schema")
         register_all_tools(mcp, read_only=False, disabled_tools=frozenset())
         tools = mcp._tool_manager._tools
-        assert len(tools) == 182
+        assert len(tools) == 186
 
         bad_required = [
             name for name, tool in tools.items()
