@@ -45,6 +45,7 @@ _DESTRUCTIVE_EXACT = frozenset({
     "update_container_runtime",
     "update_stack_env_raw",
     "execute_batch_operation",
+    "trigger_environment_build_cache_prune",
 })
 
 

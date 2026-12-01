@@ -3,10 +3,11 @@ Environment (Docker Host) management tools.
 """
 
 from mcp.server.fastmcp import FastMCP, Context
-from dockhand_mcp.utils import encode_path, redact_sensitive_dict
+from dockhand_mcp.utils import encode_path, parse_memory_bytes, redact_sensitive_dict
 
 
 ENVIRONMENT_CREDENTIAL_FIELDS = {"hawserToken", "tlsKey"}
+_VALID_BUILD_CACHE_PRUNE_MODES = frozenset({"dangling", "all"})
 
 
 def _strip_environment_credentials(env: dict) -> dict:
@@ -228,6 +229,68 @@ async def update_environment_report_settings(
         body["notificationId"] = notification_id
     return await client.post(f"/api/environments/{encode_path(str(environment_id))}/report", json=body)
 
+async def get_environment_build_cache_prune_settings(
+    environment_id: int | None = None,
+    ctx: Context = None,
+) -> dict:
+    """Get the automatic Docker build-cache-prune schedule settings for an environment (Dockhand v1.0.60+)."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    resolved_id = await client.resolve_environment_id(environment_id)
+    return await client.get(f"/api/environments/{encode_path(str(resolved_id))}/build-cache-prune")
+
+async def update_environment_build_cache_prune_settings(
+    environment_id: int | None = None,
+    ctx: Context = None,
+    enabled: bool | None = None,
+    cron_expression: str | None = None,
+    prune_mode: str | None = None,
+    until: str | None = None,
+    reserved_space: int | str | None = None,
+) -> dict:
+    """Save the automatic Docker build-cache-prune schedule for an environment (Dockhand v1.0.60+).
+
+    Args:
+        environment_id: Environment ID (optional, auto-resolves to default).
+        ctx: FastMCP Context.
+        enabled: Enable or disable the scheduled build cache prune.
+        cron_expression: 5-field cron expression (e.g. '0 3 * * 0' for 3 AM Sunday).
+        prune_mode: Either 'dangling' (default) or 'all'.
+        until: Optional age filter (e.g. '336h', '24h').
+        reserved_space: Optional cache size to keep, as bytes (> 0) or size string (e.g. '2g', '512m').
+    """
+    body: dict = {}
+    if enabled is not None:
+        body["enabled"] = enabled
+    if cron_expression is not None:
+        body["cronExpression"] = cron_expression
+    if prune_mode is not None:
+        mode = prune_mode.strip().lower()
+        if mode not in _VALID_BUILD_CACHE_PRUNE_MODES:
+            raise ValueError(
+                f"Invalid prune_mode {prune_mode!r}; expected one of {sorted(_VALID_BUILD_CACHE_PRUNE_MODES)}."
+            )
+        body["pruneMode"] = mode
+    if until is not None and until.strip():
+        body["until"] = until.strip()
+    if reserved_space is not None:
+        body["reservedSpace"] = parse_memory_bytes(reserved_space, allow_zero=False)
+
+    client = ctx.request_context.lifespan_context["dockhand"]
+    resolved_id = await client.resolve_environment_id(environment_id)
+    return await client.post(
+        f"/api/environments/{encode_path(str(resolved_id))}/build-cache-prune",
+        json=body,
+    )
+
+async def trigger_environment_build_cache_prune(
+    environment_id: int | None = None,
+    ctx: Context = None,
+) -> dict:
+    """⚠️ DESTRUCTIVE: Immediately trigger a build cache prune for an environment using its saved schedule settings (Dockhand v1.0.60+)."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    resolved_id = await client.resolve_environment_id(environment_id)
+    return await client.put(f"/api/environments/{encode_path(str(resolved_id))}/build-cache-prune")
+
 def register_environment_tools(mcp: FastMCP) -> None:
     mcp.add_tool(list_environments)
     mcp.add_tool(get_environment)
@@ -240,3 +303,6 @@ def register_environment_tools(mcp: FastMCP) -> None:
     mcp.add_tool(get_environment_report)
     mcp.add_tool(get_environment_report_settings)
     mcp.add_tool(update_environment_report_settings)
+    mcp.add_tool(get_environment_build_cache_prune_settings)
+    mcp.add_tool(update_environment_build_cache_prune_settings)
+    mcp.add_tool(trigger_environment_build_cache_prune)

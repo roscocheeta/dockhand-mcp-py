@@ -3,6 +3,7 @@ System, meta, and health tools.
 """
 
 from mcp.server.fastmcp import FastMCP, Context
+from dockhand_mcp.utils import parse_memory_bytes
 
 
 
@@ -67,6 +68,34 @@ async def prune_volumes(environment_id: int | None = None, ctx: Context = None) 
     client = ctx.request_context.lifespan_context["dockhand"]
     return await client.post("/api/system/prune/volumes", params={"env": await client.resolve_environment_id(environment_id)})
 
+async def prune_build_cache(
+    environment_id: int | None = None,
+    ctx: Context = None,
+    all: bool = False,
+    until: str | None = None,
+    reserved_space: int | str | None = None,
+) -> dict:
+    """⚠️ DESTRUCTIVE: Prune the Docker build cache (Dockhand v1.0.60+).
+
+    Args:
+        environment_id: Environment ID (optional, auto-resolves to default).
+        ctx: FastMCP Context.
+        all: When True, prune all unused build cache; otherwise only dangling cache (default: False).
+        until: Optional age filter (e.g. '24h', '336h') to prune only cache older than this duration/timestamp.
+        reserved_space: Optional amount of build cache to keep, as bytes (> 0) or size string (e.g. '2g', '512m').
+    """
+    params: dict = {}
+    if all:
+        params["all"] = "true"
+    if until is not None and until.strip():
+        params["until"] = until.strip()
+    if reserved_space is not None:
+        params["reserved-space"] = parse_memory_bytes(reserved_space, allow_zero=False)
+
+    client = ctx.request_context.lifespan_context["dockhand"]
+    params["env"] = await client.resolve_environment_id(environment_id)
+    return await client.post_sse("/api/prune/build-cache", params=params)
+
 
 def register_system_tools(mcp: FastMCP) -> None:
     mcp.add_tool(get_server_info)
@@ -78,3 +107,4 @@ def register_system_tools(mcp: FastMCP) -> None:
     mcp.add_tool(prune_images)
     mcp.add_tool(prune_networks)
     mcp.add_tool(prune_volumes)
+    mcp.add_tool(prune_build_cache)
