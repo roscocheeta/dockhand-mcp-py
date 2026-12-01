@@ -21,14 +21,19 @@ jobs:
       - name: Fetch latest release from Finsys/dockhand
         id: fetch_release
         run: |
-          RELEASE_JSON=$(curl -fsSL https://api.github.com/repos/Finsys/dockhand/releases/latest)
-          LATEST_RELEASE=$(printf '%s' "$RELEASE_JSON" | jq -r .tag_name)
+          RELEASE_JSON=$(curl -fsSL "https://api.github.com/repos/Finsys/dockhand/releases/latest")
+          LATEST_RELEASE=$(printf '%s' "$RELEASE_JSON" | jq -r '.tag_name')
           if [ "$LATEST_RELEASE" == "null" ] || [ -z "$LATEST_RELEASE" ]; then
             echo "Failed to fetch release."
             exit 1
           fi
+          RELEASES_LIST=$(curl -fsSL "https://api.github.com/repos/Finsys/dockhand/releases?per_page=10" || echo "[]")
+          PREV_RELEASE=$(printf '%s' "$RELEASES_LIST" | jq -r --arg latest "$LATEST_RELEASE" '
+            [.[] | select(.draft == false and .prerelease == false and .tag_name != $latest)][0].tag_name // ""
+          ')
           echo "tag=$LATEST_RELEASE" >> "$GITHUB_OUTPUT"
-          
+          echo "prev_tag=$PREV_RELEASE" >> "$GITHUB_OUTPUT"
+
           # Fetch the release body/notes and write multiline output safely using a random heredoc delimiter
           RELEASE_BODY=$(printf '%s' "$RELEASE_JSON" | jq -r '.body // ""')
           DELIM="EOF_$(openssl rand -hex 8)"
@@ -36,6 +41,31 @@ jobs:
             echo "body<<$DELIM"
             printf '%s\n' "$RELEASE_BODY"
             echo "$DELIM"
+          } >> "$GITHUB_OUTPUT"
+
+          # Diff upstream API routes and locales between PREV_RELEASE and LATEST_RELEASE
+          API_DIFF="_Unavailable (no previous tag to compare)._"
+          if [ -n "$PREV_RELEASE" ] && [ "$PREV_RELEASE" != "null" ]; then
+            COMPARE_JSON=$(curl -fsSL "https://api.github.com/repos/Finsys/dockhand/compare/${PREV_RELEASE}...${LATEST_RELEASE}" || true)
+            if [ -n "$COMPARE_JSON" ]; then
+              CHANGED_ROUTES=$(printf '%s' "$COMPARE_JSON" | jq -r '
+                (.files // [])
+                | map(select(.filename | startswith("src/routes/api/") or . == "src/lib/i18n/locales.ts"))
+                | map("- `\(.status)` `\(.filename)`")
+                | join("\n")
+              ')
+              if [ -n "$CHANGED_ROUTES" ]; then
+                API_DIFF="$CHANGED_ROUTES"
+              else
+                API_DIFF="_No files under \`src/routes/api/\` or \`src/lib/i18n/locales.ts\` changed._"
+              fi
+            fi
+          fi
+          DIFF_DELIM="DIFF_$(openssl rand -hex 8)"
+          {
+            echo "api_diff<<$DIFF_DELIM"
+            printf '%s\n' "$API_DIFF"
+            echo "$DIFF_DELIM"
           } >> "$GITHUB_OUTPUT"
 
       - name: Check if Issue already exists
@@ -53,16 +83,25 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.fetch_release.outputs.tag }}
+          PREV_TAG: ${{ steps.fetch_release.outputs.prev_tag }}
           BODY: ${{ steps.fetch_release.outputs.body }}
+          API_DIFF: ${{ steps.fetch_release.outputs.api_diff }}
         run: |
+          ISSUE_BODY=$(cat <<EOF
+          A new version of Dockhand (**${TAG}**) has been released upstream.
+
+          We should review the changelog and API route diff below to see if any changes need to be reflected in the MCP server.
+
+          ### Changed Upstream API Routes (\`${PREV_TAG}...${TAG}\`)
+          ${API_DIFF}
+
+          ### Release Notes
+          ${BODY}
+
+          [View on GitHub](https://github.com/Finsys/dockhand/releases/tag/${TAG})
+          EOF
+          )
           gh issue create \
             --title "Upstream Release: Dockhand $TAG" \
-            --body "A new version of Dockhand (**$TAG**) has been released upstream.
-            
-            We should review the changelog to see if there are any API changes that need to be reflected in the MCP server.
-            
-            ### Release Notes
-            $BODY
-            
-            [View on GitHub](https://github.com/Finsys/dockhand/releases/tag/$TAG)" \
+            --body "$ISSUE_BODY" \
             --label "enhancement"
