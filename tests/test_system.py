@@ -117,3 +117,33 @@ async def test_system_info_health_and_changelog_truncation(mock_client, mock_ctx
         assert cl_full == long_changelog
 
 
+@pytest.mark.asyncio
+async def test_prune_build_cache(mock_client, mock_ctx):
+    from dockhand_mcp.tools.system import prune_build_cache
+
+    with respx.mock:
+        route_default = respx.post("http://dockhand.test/api/prune/build-cache?env=1").mock(
+            return_value=Response(200, json={"jobId": "job-1"})
+        )
+        route_opts = respx.post(
+            "http://dockhand.test/api/prune/build-cache?all=true&until=336h&reserved-space=1073741824&env=1"
+        ).mock(return_value=Response(200, json={"jobId": "job-2"}))
+
+        res1 = await prune_build_cache(environment_id=1, ctx=mock_ctx)
+        assert route_default.called
+        assert res1 == {"jobId": "job-1"}
+
+        res2 = await prune_build_cache(
+            environment_id=1,
+            ctx=mock_ctx,
+            all=True,
+            until=" 336h ",
+            reserved_space="1g",
+        )
+        assert route_opts.called
+        assert res2 == {"jobId": "job-2"}
+
+    with pytest.raises(ValueError, match="Invalid memory value"):
+        await prune_build_cache(environment_id=1, ctx=mock_ctx, reserved_space=0)
+
+
