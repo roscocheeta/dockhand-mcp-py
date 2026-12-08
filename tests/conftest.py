@@ -39,6 +39,22 @@ async def mock_router():
         yield router
 
 
+class MockRequestContext:
+    def __init__(self, client: DockhandClient):
+        self.lifespan_context = {"dockhand": client}
+
+
+class MockContext:
+    def __init__(self, client: DockhandClient):
+        self.request_context = MockRequestContext(client)
+
+
+@pytest.fixture
+def mock_ctx(mock_client: DockhandClient) -> MockContext:
+    """Provides a lightweight MCP Context wrapping mock_client."""
+    return MockContext(mock_client)
+
+
 @pytest.fixture
 async def mock_client(mock_router: respx.MockRouter):
     """

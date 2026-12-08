@@ -93,6 +93,7 @@ class DockhandAuth:
         async with self._login_lock:
             if self.session_version == failed_version:
                 self._session_expires_at = None
+                client.cookies.clear()
                 await self._login(client)
 
     async def _login(self, client: httpx.AsyncClient) -> None:
@@ -171,6 +172,7 @@ class DockhandClient:
             verify=verify_ssl,
         )
         self._cached_default_env: Optional[int] = None
+        self._env_resolve_lock = asyncio.Lock()
 
     def _check_read_only(self, method: str, path: str) -> None:
         """Raise DockhandAPIError(403) if mutating HTTP method is called in read-only mode."""
@@ -217,33 +219,37 @@ class DockhandClient:
         if self._cached_default_env is not None:
             return self._cached_default_env
 
-        try:
-            data = await self.get("/api/environments")
-        except Exception as exc:
-            raise ValueError(f"Could not automatically resolve default environment: {exc}. Please specify environment_id.") from exc
-
-        envs = data.get("environments", []) if isinstance(data, dict) else (data if isinstance(data, list) else [])
-        if not envs:
-            raise ValueError("No environments found in Dockhand. Please check your Dockhand instance configuration.")
-
-        for e in envs:
-            if e.get("isDefault") or e.get("default") or e.get("is_default"):
-                def_id = e.get("id") or e.get("Id")
-                if def_id is not None:
-                    self._cached_default_env = int(def_id)
-                    return self._cached_default_env
-
-        if len(envs) == 1:
-            env_id = envs[0].get("id") or envs[0].get("Id")
-            if env_id is not None:
-                self._cached_default_env = int(env_id)
+        async with self._env_resolve_lock:
+            if self._cached_default_env is not None:
                 return self._cached_default_env
 
-        env_list_str = ", ".join(f"[{e.get('id')}: '{e.get('name')}']" for e in envs)
-        raise ValueError(
-            f"Multiple Dockhand environments found ({env_list_str}). "
-            "Please specify 'environment_id' or set the DOCKHAND_DEFAULT_ENV environment variable."
-        )
+            try:
+                data = await self.get("/api/environments")
+            except Exception as exc:
+                raise ValueError(f"Could not automatically resolve default environment: {exc}. Please specify environment_id.") from exc
+
+            envs = data.get("environments", []) if isinstance(data, dict) else (data if isinstance(data, list) else [])
+            if not envs:
+                raise ValueError("No environments found in Dockhand. Please check your Dockhand instance configuration.")
+
+            for e in envs:
+                if e.get("isDefault") or e.get("default") or e.get("is_default"):
+                    def_id = e.get("id") or e.get("Id")
+                    if def_id is not None:
+                        self._cached_default_env = int(def_id)
+                        return self._cached_default_env
+
+            if len(envs) == 1:
+                env_id = envs[0].get("id") or envs[0].get("Id")
+                if env_id is not None:
+                    self._cached_default_env = int(env_id)
+                    return self._cached_default_env
+
+            env_list_str = ", ".join(f"[{e.get('id')}: '{e.get('name')}']" for e in envs)
+            raise ValueError(
+                f"Multiple Dockhand environments found ({env_list_str}). "
+                "Please specify 'environment_id' or set the DOCKHAND_DEFAULT_ENV environment variable."
+            )
 
     async def resolve_git_stack_id(self, stack: int | str) -> int:
         """
@@ -383,8 +389,8 @@ class DockhandClient:
         
         for line in lines:
             trimmed = line.strip()
-            if trimmed.startswith('data: '):
-                payload = trimmed[6:]
+            if trimmed.startswith('data:'):
+                payload = trimmed[5:].lstrip()
                 try:
                     data = json_lib.loads(payload)
                     if isinstance(data, dict):

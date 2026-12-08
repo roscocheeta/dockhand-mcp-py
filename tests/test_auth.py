@@ -157,18 +157,19 @@ class TestSessionExpiry:
     """Tests for the asyncio.Lock login guard."""
 
     async def test_concurrent_401s_only_login_once(self, mock_router: respx.MockRouter):
-        """Multiple concurrent 401 responses should result in only one re-login."""
+        """Multiple concurrent 401 responses should result in exactly one re-login."""
         login_route = mock_login_success(mock_router)
 
-        # All health calls return 401 on first try, 200 on retry.
-        health_call_count = 0
+        all_hit_401 = asyncio.Event()
+        first_wave_count = 0
 
-        def health_side_effect(request: httpx.Request) -> httpx.Response:
-            nonlocal health_call_count
-            health_call_count += 1
-            # First 5 calls (from 5 concurrent tasks) return 401.
-            # After re-login, subsequent calls return 200.
-            if health_call_count <= 5:
+        async def health_side_effect(request: httpx.Request) -> httpx.Response:
+            nonlocal first_wave_count
+            if not all_hit_401.is_set():
+                first_wave_count += 1
+                if first_wave_count == 5:
+                    all_hit_401.set()
+                await all_hit_401.wait()
                 return httpx.Response(401, text="Unauthorized")
             return httpx.Response(200, json={"status": "ok"})
 
@@ -176,17 +177,17 @@ class TestSessionExpiry:
 
         client = DockhandClient(TEST_BASE_URL, TEST_USERNAME, TEST_PASSWORD)
         try:
-            # Fire 5 concurrent health checks.
+            # Ensure initial login completes before launching the 5 concurrent requests.
+            await client._auth.ensure_authenticated(client._client)
+            assert login_route.call_count == 1
+
             tasks = [asyncio.create_task(client.health_check()) for _ in range(5)]
             results = await asyncio.gather(*tasks, return_exceptions=True)
 
-            # At least some should succeed after retry.
-            successes = [r for r in results if isinstance(r, dict)]
-            assert len(successes) > 0
-
-            # The login lock should prevent a flood of logins.
-            # We expect initial login (1) + at most a few re-logins (not 5).
-            assert login_route.call_count <= 5
+            successes = [r for r in results if isinstance(r, dict) and r.get("status") == "ok"]
+            assert len(successes) == 5
+            # Exactly 1 initial login + 1 re-login for the entire 401 wave.
+            assert login_route.call_count == 2
         finally:
             await client.close()
 

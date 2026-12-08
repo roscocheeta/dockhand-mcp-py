@@ -1,6 +1,6 @@
 [project]
 name = "dockhand-mcp-py"
-version = "0.8.3"
+version = "0.8.4"
 description = "Python MCP Server for Dockhand Docker Management API"
 readme = "README.md"
 license = {text = "MIT"}
@@ -53,6 +53,10 @@ packages = ["dockhand_mcp"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+markers = [
+    "e2e: real stdio subprocess and loopback ASGI end-to-end tests",
+    "live: opt-in live Dockhand homelab smoke tests (requires DOCKHAND_LIVE_URL)",
+]
 
 [tool.coverage.report]
 fail_under = 100
