@@ -20,14 +20,16 @@ jobs:
 
       - name: Fetch latest release from Finsys/dockhand
         id: fetch_release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          RELEASE_JSON=$(curl -fsSL "https://api.github.com/repos/Finsys/dockhand/releases/latest")
+          RELEASE_JSON=$(gh api repos/Finsys/dockhand/releases/latest)
           LATEST_RELEASE=$(printf '%s' "$RELEASE_JSON" | jq -r '.tag_name')
           if [ "$LATEST_RELEASE" == "null" ] || [ -z "$LATEST_RELEASE" ]; then
             echo "Failed to fetch release."
             exit 1
           fi
-          RELEASES_LIST=$(curl -fsSL "https://api.github.com/repos/Finsys/dockhand/releases?per_page=10" || echo "[]")
+          RELEASES_LIST=$(gh api "repos/Finsys/dockhand/releases?per_page=10" || echo "[]")
           PREV_RELEASE=$(printf '%s' "$RELEASES_LIST" | jq -r --arg latest "$LATEST_RELEASE" '
             [.[] | select(.draft == false and .prerelease == false and .tag_name != $latest)][0].tag_name // ""
           ')
@@ -46,7 +48,7 @@ jobs:
           # Diff upstream API routes and locales between PREV_RELEASE and LATEST_RELEASE
           API_DIFF="_Unavailable (no previous tag to compare)._"
           if [ -n "$PREV_RELEASE" ] && [ "$PREV_RELEASE" != "null" ]; then
-            COMPARE_JSON=$(curl -fsSL "https://api.github.com/repos/Finsys/dockhand/compare/${PREV_RELEASE}...${LATEST_RELEASE}" || true)
+            COMPARE_JSON=$(gh api "repos/Finsys/dockhand/compare/${PREV_RELEASE}...${LATEST_RELEASE}" || true)
             if [ -n "$COMPARE_JSON" ]; then
               CHANGED_ROUTES=$(printf '%s' "$COMPARE_JSON" | jq -r '
                 (.files // [])
