@@ -485,6 +485,12 @@ class DockhandClient:
             detail = resp.text[:300] if resp.text else resp.reason_phrase
             raise DockhandAPIError(resp.status_code, detail, method, path)
 
+        # Dockhand v1.0.61+ returns HTTP 200 [] with X-Dockhand-Env-Error: unreachable
+        # when an environment's Docker daemon cannot be reached.
+        env_error = resp.headers.get("x-dockhand-env-error", "").strip()
+        if env_error:
+            raise DockhandAPIError(503, f"Environment error: {env_error}", method, path)
+
         return resp
 
     @staticmethod

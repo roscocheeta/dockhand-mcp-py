@@ -406,3 +406,22 @@ class TestClientEdgeCases:
                 res = await client.health_check()
                 assert res == {"status": "healthy", "statusCode": 200}
 
+    @pytest.mark.asyncio
+    async def test_env_error_header_raises_503(self):
+        from dockhand_mcp.client import DockhandClient, DockhandAPIError
+
+        async with DockhandClient("http://dockhand.test", api_token="tok_123") as client:
+            with respx.mock:
+                respx.get("http://dockhand.test/api/containers?env=2").mock(
+                    return_value=Response(
+                        200,
+                        json=[],
+                        headers={"X-Dockhand-Env-Error": "unreachable"},
+                    )
+                )
+                with pytest.raises(DockhandAPIError) as exc_info:
+                    await client.get("/api/containers", params={"env": 2})
+                assert exc_info.value.status_code == 503
+                assert "unreachable" in exc_info.value.detail
+
+
