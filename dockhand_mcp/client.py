@@ -324,6 +324,64 @@ class DockhandClient:
         endpoints accept a request body."""
         return await self._request("DELETE", path, json_body=json, params=params)
 
+    async def download_bytes(
+        self,
+        path: str,
+        params: Optional[dict[str, Any]] = None,
+        max_bytes: int = 32768,
+        on_chunk: Optional[Any] = None,
+    ) -> tuple[bytes, bool, dict[str, str]]:
+        """Stream an authenticated GET response up to max_bytes.
+
+        When on_chunk is provided, streams chunks directly to on_chunk(chunk) without
+        buffering the full payload in memory. Returns (data, truncated, headers_lower).
+        """
+        self._check_read_only("GET", path)
+        await self._auth.ensure_authenticated(self._client)
+
+        clean_params = (
+            {k: v for k, v in params.items() if v is not None} if params else None
+        )
+        kwargs: dict[str, Any] = {"timeout": httpx.Timeout(120.0, connect=10.0)}
+        if clean_params:
+            kwargs["params"] = clean_params
+
+        current_version = self._auth.session_version
+        for attempt in range(2):
+            async with self._client.stream("GET", path, **kwargs) as resp:
+                if resp.status_code == 401 and not self._auth.uses_token and attempt == 0:
+                    await self._auth.invalidate_and_retry(self._client, current_version)
+                    continue
+                if resp.status_code >= 400:
+                    err_buf = bytearray()
+                    async for chunk in resp.aiter_bytes():
+                        err_buf.extend(chunk)
+                        if len(err_buf) >= 1024:
+                            break
+                    detail = err_buf[:1024].decode("utf-8", errors="replace")[:300] or resp.reason_phrase
+                    raise DockhandAPIError(resp.status_code, detail, "GET", path)
+                env_error = resp.headers.get("x-dockhand-env-error", "").strip()
+                if env_error:
+                    raise DockhandAPIError(503, f"Environment error: {env_error}", "GET", path)
+
+                buf = bytearray()
+                total_bytes = 0
+                truncated = False
+                async for chunk in resp.aiter_bytes():
+                    if on_chunk is not None:
+                        if total_bytes + len(chunk) > max_bytes:
+                            truncated = True
+                            break
+                        on_chunk(chunk)
+                        total_bytes += len(chunk)
+                    else:
+                        buf.extend(chunk)
+                        if len(buf) > max_bytes:
+                            truncated = True
+                            break
+                headers = {k.lower(): v for k, v in resp.headers.items()}
+                return bytes(buf[:max_bytes]), truncated, headers
+
     # ── Health check shorthand ───────────────────────────────────────────
 
     async def post_sse(
@@ -484,6 +542,12 @@ class DockhandClient:
         if resp.status_code >= 400:
             detail = resp.text[:300] if resp.text else resp.reason_phrase
             raise DockhandAPIError(resp.status_code, detail, method, path)
+
+        # Dockhand v1.0.61+ returns HTTP 200 [] with X-Dockhand-Env-Error: unreachable
+        # when an environment's Docker daemon cannot be reached.
+        env_error = resp.headers.get("x-dockhand-env-error", "").strip()
+        if env_error:
+            raise DockhandAPIError(503, f"Environment error: {env_error}", method, path)
 
         return resp
 

@@ -260,7 +260,7 @@ class TestReadOnlyAndToolAnnotations:
         assert "delete_container" not in ro_tools
         assert "run_container_exec" not in ro_tools
         assert "create_stack" not in ro_tools
-        assert all(is_read_only_tool(name) for name in ro_tools)
+        assert all(tool.annotations.readOnlyHint is True for tool in ro_tools.values())
 
 
 class TestClientEdgeCases:
@@ -405,4 +405,88 @@ class TestClientEdgeCases:
                 )
                 res = await client.health_check()
                 assert res == {"status": "healthy", "statusCode": 200}
+
+    @pytest.mark.asyncio
+    async def test_env_error_header_raises_503(self):
+        from dockhand_mcp.client import DockhandClient, DockhandAPIError
+
+        async with DockhandClient("http://dockhand.test", api_token="tok_123") as client:
+            with respx.mock:
+                respx.get("http://dockhand.test/api/containers?env=2").mock(
+                    return_value=Response(
+                        200,
+                        json=[],
+                        headers={"X-Dockhand-Env-Error": "unreachable"},
+                    )
+                )
+                with pytest.raises(DockhandAPIError) as exc_info:
+                    await client.get("/api/containers", params={"env": 2})
+                assert exc_info.value.status_code == 503
+                assert "unreachable" in exc_info.value.detail
+
+    @pytest.mark.asyncio
+    async def test_download_bytes_streaming_retry_truncation_and_errors(self):
+        from dockhand_mcp.client import DockhandClient, DockhandAPIError
+
+        async with DockhandClient("http://dockhand.test", "admin", "secret") as client:
+            with respx.mock:
+                respx.post("http://dockhand.test/api/auth/login").mock(
+                    return_value=Response(200, json={"ok": True}, headers={"Set-Cookie": "sid=abc; Path=/"})
+                )
+                # 401 -> re-login -> 200 within cap
+                dl_route = respx.get("http://dockhand.test/api/vulnerabilities/export?env=1&format=csv").mock(
+                    side_effect=[
+                        Response(401, text="Unauthorized"),
+                        Response(
+                            200,
+                            content=b"CVE,Severity\nCVE-1,high\n",
+                            headers={
+                                "Content-Type": "text/csv",
+                                "Content-Disposition": 'attachment; filename="vulns.csv"',
+                            },
+                        ),
+                    ]
+                )
+                raw, truncated, headers = await client.download_bytes(
+                    "/api/vulnerabilities/export",
+                    params={"env": 1, "format": "csv", "unused": None},
+                    max_bytes=1024,
+                )
+                assert dl_route.call_count == 2
+                assert truncated is False
+                assert raw == b"CVE,Severity\nCVE-1,high\n"
+                assert "vulns.csv" in headers["content-disposition"]
+
+                # Truncated when body exceeds max_bytes
+                respx.get("http://dockhand.test/api/vulnerabilities/export?env=1&format=csv").mock(
+                    return_value=Response(200, content=b"A" * 50)
+                )
+                raw_t, trunc_t, _ = await client.download_bytes(
+                    "/api/vulnerabilities/export",
+                    params={"env": 1, "format": "csv"},
+                    max_bytes=20,
+                )
+                assert trunc_t is True
+                assert raw_t == b"A" * 20
+
+                # HTTP 500 error (bounded read stops after 1024 bytes)
+                respx.get("http://dockhand.test/api/vulnerabilities/export?env=9").mock(
+                    return_value=Response(500, content=b"export failed: " + b"X" * 5000)
+                )
+                with pytest.raises(DockhandAPIError) as exc_500:
+                    await client.download_bytes("/api/vulnerabilities/export", params={"env": 9})
+                assert exc_500.value.status_code == 500
+                assert exc_500.value.detail.startswith("export failed: ")
+                assert len(exc_500.value.detail) == 300
+
+                # X-Dockhand-Env-Error header
+                respx.get("http://dockhand.test/api/vulnerabilities/export?env=8").mock(
+                    return_value=Response(200, content=b"", headers={"X-Dockhand-Env-Error": "unreachable"})
+                )
+                with pytest.raises(DockhandAPIError) as exc_env:
+                    await client.download_bytes("/api/vulnerabilities/export", params={"env": 8})
+                assert exc_env.value.status_code == 503
+                assert "unreachable" in exc_env.value.detail
+
+
 

@@ -3,6 +3,7 @@ Environment (Docker Host) management tools.
 """
 
 from mcp.server.fastmcp import FastMCP, Context
+from pydantic import StrictInt
 from dockhand_mcp.utils import encode_path, parse_memory_bytes, redact_sensitive_dict
 
 
@@ -245,7 +246,7 @@ async def update_environment_build_cache_prune_settings(
     cron_expression: str | None = None,
     prune_mode: str | None = None,
     until: str | None = None,
-    reserved_space: int | str | None = None,
+    reserved_space: StrictInt | str | None = None,
 ) -> dict:
     """Save the automatic Docker build-cache-prune schedule for an environment (Dockhand v1.0.60+).
 
@@ -255,10 +256,12 @@ async def update_environment_build_cache_prune_settings(
         enabled: Enable or disable the scheduled build cache prune.
         cron_expression: 5-field cron expression (e.g. '0 3 * * 0' for 3 AM Sunday).
         prune_mode: Either 'dangling' (default) or 'all'.
-        until: Optional age filter (e.g. '336h', '24h').
+        until: Optional age filter (e.g. '336h', '24h'). Pass '' to clear a saved filter.
         reserved_space: Optional cache size to keep, as bytes (> 0) or size string (e.g. '2g', '512m').
+                        Pass 0 or '' to clear a saved limit.
     """
     updates: dict = {}
+    clear_keys: set[str] = set()
     if enabled is not None:
         updates["enabled"] = enabled
     if cron_expression is not None:
@@ -270,17 +273,33 @@ async def update_environment_build_cache_prune_settings(
                 f"Invalid prune_mode {prune_mode!r}; expected one of {sorted(_VALID_BUILD_CACHE_PRUNE_MODES)}."
             )
         updates["pruneMode"] = mode
-    if until is not None and until.strip():
-        updates["until"] = until.strip()
+    if until is not None:
+        cleaned_until = until.strip()
+        if cleaned_until:
+            updates["until"] = cleaned_until
+        else:
+            clear_keys.add("until")
     if reserved_space is not None:
-        updates["reservedSpace"] = parse_memory_bytes(reserved_space, allow_zero=False)
+        if (
+            isinstance(reserved_space, int)
+            and not isinstance(reserved_space, bool)
+            and reserved_space == 0
+        ) or (isinstance(reserved_space, str) and not reserved_space.strip()):
+            clear_keys.add("reservedSpace")
+        else:
+            updates["reservedSpace"] = parse_memory_bytes(reserved_space, allow_zero=False)
 
     client = ctx.request_context.lifespan_context["dockhand"]
     resolved_id = await client.resolve_environment_id(environment_id)
     path = f"/api/environments/{encode_path(str(resolved_id))}/build-cache-prune"
     existing_resp = await client.get(path)
     existing = existing_resp.get("settings", {}) if isinstance(existing_resp, dict) else {}
-    body = {k: v for k, v in existing.items() if k in ("enabled", "cronExpression", "pruneMode", "until", "reservedSpace")}
+    body = {
+        k: v
+        for k, v in existing.items()
+        if k in ("enabled", "cronExpression", "pruneMode", "until", "reservedSpace")
+        and k not in clear_keys
+    }
     body.update(updates)
     return await client.post(path, json=body)
 
