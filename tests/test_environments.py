@@ -344,6 +344,47 @@ async def test_environment_build_cache_prune_settings_and_trigger(mock_client, m
             "until": "24h",
         }
 
+        # Explicitly clearing saved until and reservedSpace filters ('' or 0)
+        respx.get("http://dockhand.test/api/environments/1/build-cache-prune").mock(
+            return_value=Response(
+                200,
+                json={
+                    "settings": {
+                        "enabled": True,
+                        "cronExpression": "0 4 * * 0",
+                        "pruneMode": "all",
+                        "until": "24h",
+                        "reservedSpace": 1073741824,
+                    }
+                },
+            )
+        )
+        await update_environment_build_cache_prune_settings(
+            environment_id=1,
+            ctx=mock_ctx,
+            until="",
+            reserved_space=0,
+        )
+        cleared_body = json.loads(post_route.calls.last.request.content)
+        assert cleared_body == {
+            "enabled": True,
+            "cronExpression": "0 4 * * 0",
+            "pruneMode": "all",
+        }
+
+        await update_environment_build_cache_prune_settings(
+            environment_id=1,
+            ctx=mock_ctx,
+            reserved_space="   ",
+        )
+        cleared_str_body = json.loads(post_route.calls.last.request.content)
+        assert cleared_str_body == {
+            "enabled": True,
+            "cronExpression": "0 4 * * 0",
+            "pruneMode": "all",
+            "until": "24h",
+        }
+
         triggered = await trigger_environment_build_cache_prune(environment_id=1, ctx=mock_ctx)
         assert put_route.called
         assert triggered["success"] is True
@@ -358,7 +399,27 @@ async def test_environment_build_cache_prune_settings_and_trigger(mock_client, m
         )
     with pytest.raises(ValueError, match="Invalid memory value"):
         await update_environment_build_cache_prune_settings(
-            environment_id=1, ctx=mock_ctx, reserved_space=0
+            environment_id=1, ctx=mock_ctx, reserved_space=-1
         )
+
+
+@pytest.mark.asyncio
+async def test_build_cache_prune_fastmcp_rejects_boolean_reserved_space():
+    from mcp.server.fastmcp import FastMCP
+    from mcp.server.fastmcp.exceptions import ToolError
+    from dockhand_mcp.tools import register_all_tools
+
+    mcp = FastMCP("test-build-cache-strict")
+    register_all_tools(mcp, read_only=False)
+
+    with respx.mock(assert_all_called=False) as router:
+        route = router.route().respond(200, json={})
+        with pytest.raises(ToolError):
+            await mcp.call_tool(
+                "update_environment_build_cache_prune_settings",
+                {"environment_id": 1, "reserved_space": False},
+            )
+        assert not route.called
+
 
 

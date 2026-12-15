@@ -137,3 +137,77 @@ async def test_security_positional_arg_swaps(mock_client, mock_ctx):
         assert (await scan_image(1, "nginx:latest", mock_ctx))["jobId"] == "456"  # type: ignore[arg-type]
 
 
+@pytest.mark.asyncio
+async def test_multi_env_vulnerabilities_v1_0_61(mock_client, mock_ctx):
+    from dockhand_mcp.tools.security import (
+        list_vulnerabilities,
+        get_vulnerability_count,
+        scan_all_vulnerabilities,
+    )
+
+    with respx.mock:
+        list_multi = respx.get(
+            "http://dockhand.test/api/vulnerabilities?env=1%2C2&limit=50&offset=0"
+        ).mock(
+            return_value=Response(
+                200,
+                json={"findings": [{"cve": "CVE-2026-0001", "envId": 1, "envName": "local"}], "total": 1},
+            )
+        )
+        list_single = respx.get(
+            "http://dockhand.test/api/vulnerabilities?env=3&limit=50&offset=0"
+        ).mock(return_value=Response(200, json={"findings": [], "total": 0}))
+        count_multi = respx.get("http://dockhand.test/api/vulnerabilities/count?env=1%2C2").mock(
+            return_value=Response(200, json={"total": 7, "summary": {"critical": 2, "high": 5}})
+        )
+        count_single_grouped = respx.get(
+            "http://dockhand.test/api/vulnerabilities/count?groupBy=image&env=1"
+        ).mock(return_value=Response(200, json={"groupBy": "image", "groups": []}))
+        scan_multi = respx.post("http://dockhand.test/api/vulnerabilities/scan-all?env=1%2C2").mock(
+            return_value=Response(
+                200,
+                text='data: {"output": "scanning..."}\n\ndata: {"success": true}\n\n',
+                headers={"Content-Type": "text/event-stream"},
+            )
+        )
+
+        # Deduplicates preserving order
+        res = await list_vulnerabilities(ctx=mock_ctx, environment_ids=[1, 2, 1])
+        assert list_multi.called
+        assert res["total"] == 1
+
+        # Single ID in environment_ids resolves as integer
+        res_single = await list_vulnerabilities(ctx=mock_ctx, environment_ids=[3])
+        assert list_single.called
+        assert res_single["total"] == 0
+
+        cnt_multi = await get_vulnerability_count(ctx=mock_ctx, environment_ids=[1, 2])
+        assert count_multi.called
+        assert cnt_multi["total"] == 7
+
+        cnt_single_grp = await get_vulnerability_count(
+            ctx=mock_ctx, environment_ids=[1], group_by="image"
+        )
+        assert count_single_grouped.called
+        assert cnt_single_grp["groupBy"] == "image"
+
+        scan_res = await scan_all_vulnerabilities(ctx=mock_ctx, environment_ids=[1, 2])
+        assert scan_multi.called
+        assert scan_res["success"] is True
+
+    # Validation edge cases
+    with pytest.raises(ValueError, match="not both"):
+        await list_vulnerabilities(environment_id=1, ctx=mock_ctx, environment_ids=[1, 2])
+    with pytest.raises(ValueError, match="non-empty list"):
+        await list_vulnerabilities(ctx=mock_ctx, environment_ids=[])
+    with pytest.raises(ValueError, match="cannot exceed 500"):
+        await list_vulnerabilities(ctx=mock_ctx, environment_ids=list(range(501)))
+    with pytest.raises(ValueError, match="Invalid environment ID"):
+        await list_vulnerabilities(ctx=mock_ctx, environment_ids=[1, -2])
+    with pytest.raises(ValueError, match="Invalid environment ID"):
+        await list_vulnerabilities(ctx=mock_ctx, environment_ids=[True])  # type: ignore[list-item]
+    with pytest.raises(ValueError, match="only supported for a single environment"):
+        await get_vulnerability_count(ctx=mock_ctx, environment_ids=[1, 2], group_by="container")
+
+
+

@@ -16,6 +16,7 @@ Written in Python using the official `mcp` SDK and FastMCP.
 
 - **Agent Ergonomics & Auto-Resolution**:
   - `environment_id` is optional across all tools, auto-resolving to the primary host environment in single-host setups or via `DOCKHAND_DEFAULT_ENV`.
+  - Detects unreachable Docker daemons via Dockhand v1.0.61+ `X-Dockhand-Env-Error` headers and surfaces explicit errors instead of misleading empty lists.
   - Git stacks can be referenced by human-readable names (e.g. `stack_id="radarr"`) without pre-querying numeric stack IDs.
 - **Token Efficiency & Compact Inspect Mode**:
   - Compact container listings, truncated 12-char SHA256 IDs, and noisy label suppression.
@@ -137,7 +138,7 @@ In your extension's MCP settings configuration (`mcp_settings.json`):
 - **Git Repositories & Credentials**: `list_git_repositories`, `create_git_repository`, `update_git_repository`, `delete_git_repository`, `sync_git_repository`, `test_git_repository`, `trigger_git_webhook`, `list_git_credentials`, `create_git_credential`, `update_git_credential`, `delete_git_credential`.
 
 ### Environments & System
-- **Environments**: `list_environments`, `get_environment`, `create_environment`, `update_environment`, `delete_environment`, `test_environment`, `get_environment_update_check_settings`, `update_environment_update_check_settings`, `get_environment_report`, `get_environment_report_settings`, `update_environment_report_settings`, `get_environment_build_cache_prune_settings`, `update_environment_build_cache_prune_settings`, `trigger_environment_build_cache_prune`.
+- **Environments**: `list_environments`, `get_environment`, `create_environment`, `update_environment`, `delete_environment`, `test_environment`, `get_environment_update_check_settings`, `update_environment_update_check_settings`, `get_environment_report`, `get_environment_report_settings`, `update_environment_report_settings`, `get_environment_build_cache_prune_settings`, `update_environment_build_cache_prune_settings` (supports clearing saved `until` via `""` and `reserved_space` via `0`/`""`), `trigger_environment_build_cache_prune`.
 - **System & Pruning**: `health_check`, `get_server_info`, `get_host_info`, `get_changelog`, `prune_all`, `prune_containers`, `prune_images`, `prune_networks`, `prune_volumes`, `prune_build_cache` (supports `all`, `until`, and `reserved_space` in Dockhand v1.0.60+).
 
 ### Networks, Volumes & Images
@@ -146,7 +147,7 @@ In your extension's MCP settings configuration (`mcp_settings.json`):
 - **Images**: `list_images` (supports `search` and `limit`/`offset` pagination), `get_image_history`, `remove_image`, `pull_image` (with optional vulnerability scan), `tag_image`, `push_image`.
 
 ### Security, Users & Preferences
-- **Security & Scans**: `list_vulnerabilities` (supports server-side filtering and `limit`/`offset` pagination), `get_vulnerability_count` (supports `group_by` `'container'`, `'image'`, or `'stack'` in Dockhand v1.0.59+), `scan_all_vulnerabilities`, `list_image_scans`, `scan_image` (Grype or Trivy).
+- **Security & Scans**: `list_vulnerabilities` (supports server-side filtering, `limit`/`offset` pagination, and multi-environment `environment_ids` in Dockhand v1.0.61+), `get_vulnerability_count` (supports `group_by` `'container'`, `'image'`, or `'stack'` in Dockhand v1.0.59+, and multi-environment `environment_ids` without `group_by` in v1.0.61+), `scan_all_vulnerabilities` (supports multi-environment `environment_ids` in v1.0.61+), `list_image_scans`, `scan_image` (Grype or Trivy).
 - **Users, Tokens & Passkeys**: `list_users`, `get_user`, `create_user`, `update_user`, `delete_user`, `list_tokens`, `create_token`, `delete_token`, `list_passkeys`, `delete_passkey`, `list_oidc_providers`, `list_ldap_providers`, `test_oidc_provider`, `test_ldap_provider`.
 - **Registries & Secret Providers**: `list_registries`, `get_registry`, `create_registry`, `update_registry`, `delete_registry`, `test_registry`, `list_secret_providers`, `get_secret_provider`, `create_secret_provider`, `update_secret_provider`, `delete_secret_provider` (Psono, SOPS age key).
 - **Batch & Preferences**: `execute_batch_operation`, `get_minimum_release_age`, `set_minimum_release_age`, `get_pinned_digest_report`, `set_pinned_digest_report`, `get_language_preference`, `set_language_preference` (supports `en`, `de`, `es-ES`, `fr-FR`, `fr-CA`, `it`, `nl`, `pl`, `bg`, `ru`, `uk`, `tr`, `pt-BR`, `ko`, `ja`, `zh-CN`, etc.), `get_preferences`, `set_preferences`, `get_theme_settings`, `update_theme_settings`, `get_sidebar_preferences`, `set_grid_preferences`, `get_environment_order`, `set_environment_order`, `reset_environment_order`, `get_tag_order`, `set_tag_order`, `reset_tag_order`, `list_tags`, `create_tag`, `update_tag`, `delete_tag`, `get_stack_tags`, `set_stack_tags`.

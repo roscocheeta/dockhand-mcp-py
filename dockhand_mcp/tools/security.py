@@ -4,16 +4,47 @@ Security and vulnerability scanning tools.
 
 from typing import Any
 from mcp.server.fastmcp import FastMCP, Context
+from pydantic import StrictInt
 from dockhand_mcp.utils import encode_path
 
 
 _VALID_VULN_GROUP_BY = frozenset({"container", "image", "stack"})
+_MAX_MULTI_ENV_IDS = 500
 
 
 def _clean_env_ctx(env_val: Any, ctx_val: Any) -> tuple[int | None, Any]:
     if env_val is not None and not isinstance(env_val, int):
         return None, env_val
     return env_val, ctx_val
+
+
+async def _resolve_vuln_env_param(
+    client: Any,
+    environment_id: int | None,
+    environment_ids: list[int] | None,
+) -> int | str:
+    """Resolve single or comma-separated multi-environment `env` param (Dockhand v1.0.61+)."""
+    if environment_ids is not None:
+        if environment_id is not None:
+            raise ValueError("Specify either 'environment_id' or 'environment_ids', not both.")
+        if not isinstance(environment_ids, list) or len(environment_ids) == 0:
+            raise ValueError("'environment_ids' must be a non-empty list of non-negative integers.")
+        if len(environment_ids) > _MAX_MULTI_ENV_IDS:
+            raise ValueError(
+                f"'environment_ids' cannot exceed {_MAX_MULTI_ENV_IDS} environments."
+            )
+        deduped: list[int] = []
+        seen: set[int] = set()
+        for raw_id in environment_ids:
+            if isinstance(raw_id, bool) or not isinstance(raw_id, int) or raw_id < 0:
+                raise ValueError(
+                    f"Invalid environment ID {raw_id!r}: must be a non-negative integer."
+                )
+            if raw_id not in seen:
+                seen.add(raw_id)
+                deduped.append(raw_id)
+        return deduped[0] if len(deduped) == 1 else ",".join(str(i) for i in deduped)
+    return await client.resolve_environment_id(environment_id)
 
 
 async def list_vulnerabilities(
@@ -26,11 +57,12 @@ async def list_vulnerabilities(
     image: str | None = None,
     container: str | None = None,
     stack: str | None = None,
+    environment_ids: list[StrictInt] | None = None,
 ) -> dict:
-    """List aggregated vulnerability findings for the given environment with server-side filtering and pagination.
+    """List aggregated vulnerability findings for one or more environments with server-side filtering and pagination.
 
     Args:
-        environment_id: Environment ID (optional, auto-resolves to default).
+        environment_id: Single environment ID (optional, auto-resolves to default).
         ctx: FastMCP Context.
         limit: Maximum number of findings to return (default: 50, to keep context compact).
         offset: Zero-based pagination offset (default: 0).
@@ -39,6 +71,8 @@ async def list_vulnerabilities(
         image: Optional image name filter.
         container: Optional container name filter.
         stack: Optional stack name filter.
+        environment_ids: Optional list of environment IDs to merge findings across (Dockhand v1.0.61+).
+                         Mutually exclusive with environment_id.
     """
     environment_id, ctx = _clean_env_ctx(environment_id, ctx)
     if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
@@ -48,7 +82,7 @@ async def list_vulnerabilities(
 
     client = ctx.request_context.lifespan_context["dockhand"]
     params: dict[str, Any] = {
-        "env": await client.resolve_environment_id(environment_id),
+        "env": await _resolve_vuln_env_param(client, environment_id, environment_ids),
         "limit": limit,
         "offset": offset,
     }
@@ -68,15 +102,19 @@ async def get_vulnerability_count(
     environment_id: int | None = None,
     ctx: Context = None,
     group_by: str | None = None,
+    environment_ids: list[StrictInt] | None = None,
 ) -> dict:
-    """Get vulnerability counts for the given environment, optionally grouped by container, image, or stack.
+    """Get vulnerability counts for one or more environments, optionally grouped by container, image, or stack.
 
     Args:
-        environment_id: Environment ID (optional, auto-resolves to default).
+        environment_id: Single environment ID (optional, auto-resolves to default).
         ctx: FastMCP Context.
         group_by: Optional grouping ('container', 'image', or 'stack') introduced in Dockhand v1.0.59.
+                  Single-environment only; cannot be combined with multiple environment_ids.
                   When omitted, returns total, severity summary, and filter options.
                   When set, returns {'groupBy': ..., 'groups': [...]} sorted most severe first.
+        environment_ids: Optional list of environment IDs to sum counts and union filter options across (Dockhand v1.0.61+).
+                         Mutually exclusive with environment_id.
     """
     environment_id, ctx = _clean_env_ctx(environment_id, ctx)
     params: dict[str, Any] = {}
@@ -89,14 +127,31 @@ async def get_vulnerability_count(
         params["groupBy"] = normalized
 
     client = ctx.request_context.lifespan_context["dockhand"]
-    params["env"] = await client.resolve_environment_id(environment_id)
+    env_param = await _resolve_vuln_env_param(client, environment_id, environment_ids)
+    if group_by is not None and isinstance(env_param, str):
+        raise ValueError(
+            "'group_by' is only supported for a single environment (Dockhand v1.0.61)."
+        )
+    params["env"] = env_param
     return await client.get("/api/vulnerabilities/count", params=params)
 
-async def scan_all_vulnerabilities(environment_id: int | None = None, ctx: Context = None) -> dict:
-    """Trigger a vulnerability scan across all images in the environment (SSE stream)."""
+async def scan_all_vulnerabilities(
+    environment_id: int | None = None,
+    ctx: Context = None,
+    environment_ids: list[StrictInt] | None = None,
+) -> dict:
+    """Trigger a vulnerability scan across all images in one or more environments (SSE stream).
+
+    Args:
+        environment_id: Single environment ID (optional, auto-resolves to default).
+        ctx: FastMCP Context.
+        environment_ids: Optional list of environment IDs to scan across (Dockhand v1.0.61+).
+                         Mutually exclusive with environment_id.
+    """
     environment_id, ctx = _clean_env_ctx(environment_id, ctx)
     client = ctx.request_context.lifespan_context["dockhand"]
-    return await client.post_sse("/api/vulnerabilities/scan-all", params={"env": await client.resolve_environment_id(environment_id)})
+    env_param = await _resolve_vuln_env_param(client, environment_id, environment_ids)
+    return await client.post_sse("/api/vulnerabilities/scan-all", params={"env": env_param})
 
 async def list_image_scans(image_id: str, ctx: Context = None, environment_id: int | None = None) -> dict:
     """List vulnerability scans for a specific image."""
