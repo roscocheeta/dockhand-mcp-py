@@ -33,6 +33,11 @@ _READ_ONLY_EXACT = frozenset({
     "check_stack_env_collisions",
     "validate_stack_env",
 })
+# Tools that remain available in DOCKHAND_READ_ONLY=true mode by enforcing
+# read-only behavior at runtime (e.g. disabling local file writes).
+_READ_ONLY_COMPATIBLE = frozenset({
+    "export_vulnerabilities",
+})
 
 _DESTRUCTIVE_PREFIXES = ("delete_", "remove_", "prune_", "down_", "reset_", "exec_", "stop_", "restart_")
 _DESTRUCTIVE_EXACT = frozenset({
@@ -95,9 +100,16 @@ class _AnnotatedToolRegistrar:
         tool_name = name or fn.__name__
         if tool_name in self._disabled_tools:
             return
-        if self._read_only and not is_read_only_tool(tool_name):
+        if self._read_only and not (
+            is_read_only_tool(tool_name) or tool_name in _READ_ONLY_COMPATIBLE
+        ):
             return
-        effective_annotations = annotations or get_tool_annotations(tool_name)
+        default_annotations = (
+            ToolAnnotations(readOnlyHint=True, destructiveHint=False)
+            if (self._read_only and tool_name in _READ_ONLY_COMPATIBLE)
+            else get_tool_annotations(tool_name)
+        )
+        effective_annotations = annotations or default_annotations
         self._mcp.add_tool(
             fn,
             name=name,

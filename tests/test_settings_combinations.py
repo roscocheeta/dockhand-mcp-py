@@ -181,9 +181,12 @@ class TestReadOnlyModeEndToEnd:
         register_all_tools(ro_mcp, read_only=True)
         tools = ro_mcp._tool_manager._tools
 
+        from dockhand_mcp.tools import _READ_ONLY_COMPATIBLE
         assert len(tools) > 0
         for name, tool in tools.items():
-            assert is_read_only_tool(name), f"Tool {name} should be read-only but is not!"
+            assert (
+                is_read_only_tool(name) or name in _READ_ONLY_COMPATIBLE
+            ), f"Tool {name} should be read-only or read-only-compatible!"
             assert tool.annotations.readOnlyHint is True
             assert tool.annotations.destructiveHint is False
 

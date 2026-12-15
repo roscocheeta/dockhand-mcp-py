@@ -54,9 +54,10 @@ async def test_real_stdio_subprocess_full_lifecycle_and_utf8():
 
                 tools_resp = await session.list_tools()
                 tool_names = {t.name for t in tools_resp.tools}
-                assert len(tool_names) == 186
+                assert len(tool_names) == 187
                 assert "prune_build_cache" in tool_names
                 assert "get_environment_build_cache_prune_settings" in tool_names
+                assert "export_vulnerabilities" in tool_names
 
                 # 1. health_check triggers real cookie login
                 hc = await session.call_tool("health_check", {})
