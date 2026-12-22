@@ -15,7 +15,7 @@ from urllib.parse import urlparse
 
 from mcp.server.fastmcp import FastMCP, Context
 
-from .client import DockhandClient, DockhandAPIError, DockhandAuthError
+from .client import DockhandClient
 from .utils import redact_url_credentials
 
 # ── Logging — stderr only ────────────────────────────────────────────────
@@ -26,6 +26,9 @@ logging.basicConfig(
     stream=sys.stderr,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
+# Prevent httpx/httpcore from logging full request URLs (which may include userinfo) at INFO level.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 logger = logging.getLogger("dockhand_mcp")
 
 
@@ -37,8 +40,8 @@ def _get_config() -> dict[str, Any]:
     api_token = os.environ.get("DOCKHAND_API_TOKEN", "").strip()
     username = os.environ.get("DOCKHAND_USERNAME", "").strip()
     password = os.environ.get("DOCKHAND_PASSWORD", "")
-    verify_ssl = os.environ.get("DOCKHAND_VERIFY_SSL", "true").lower() not in ("false", "0", "no")
-    read_only = os.environ.get("DOCKHAND_READ_ONLY", "false").lower() in ("true", "1", "yes")
+    verify_ssl = os.environ.get("DOCKHAND_VERIFY_SSL", "true").strip().lower() not in ("false", "0", "no")
+    read_only = os.environ.get("DOCKHAND_READ_ONLY", "false").strip().lower() in ("true", "1", "yes")
 
     missing = []
     if not url:
@@ -126,20 +129,6 @@ mcp = FastMCP(
 def _get_client(ctx: Context) -> DockhandClient:
     """Extract the DockhandClient from the request context."""
     return ctx.request_context.lifespan_context["dockhand"]
-
-
-# ── Error handling helper ────────────────────────────────────────────────
-
-def _format_error(exc: Exception) -> str:
-    """Format an exception into a user-friendly error message."""
-    if isinstance(exc, DockhandAPIError):
-        return (
-            f"Dockhand API Error (HTTP {exc.status_code}) "
-            f"on {exc.method} {exc.path}: {exc.detail}"
-        )
-    if isinstance(exc, DockhandAuthError):
-        return f"Dockhand Authentication Error: {exc}"
-    return f"Unexpected error: {exc}"
 
 
 from .tools import register_all_tools

@@ -5,7 +5,7 @@ Docker Registry management tools.
 from typing import Any
 from mcp.server.fastmcp import FastMCP, Context
 from pydantic import StrictInt
-from dockhand_mcp.utils import encode_path, strip_nulls
+from dockhand_mcp.utils import encode_path, strip_nulls, validate_http_url
 
 _MAX_DHI_CATALOG_LIMIT = 100
 _DHI_DESC_MAX_CHARS = 160
@@ -53,7 +53,7 @@ async def create_registry(
     body = {
         "name": name,
         "type": registry_type,
-        "url": url,
+        "url": validate_http_url(url, "registry URL"),
     }
     if username:
         body["username"] = username
@@ -84,7 +84,7 @@ async def update_registry(
     if name:
         body["name"] = name
     if url:
-        body["url"] = url
+        body["url"] = validate_http_url(url, "registry URL")
     if username:
         body["username"] = username
     if password:
@@ -229,6 +229,98 @@ async def get_dhi_image_details(
     )
 
 
+async def search_registry(
+    term: str,
+    ctx: Context = None,
+    registry_id: StrictInt | None = None,
+    limit: StrictInt = 20,
+) -> dict | list:
+    """Search for images by name in Docker Hub or a configured private registry (default limit 20, max 100)."""
+    if not isinstance(term, str) or not term.strip():
+        raise ValueError("'term' must be a non-empty string.")
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1 or limit > _MAX_DHI_CATALOG_LIMIT:
+        raise ValueError(f"Invalid 'limit' value {limit!r}: must be between 1 and {_MAX_DHI_CATALOG_LIMIT}.")
+    params: dict[str, Any] = {"term": term.strip(), "limit": limit}
+    if registry_id is not None:
+        params["registry"] = registry_id
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.get("/api/registry/search", params=params)
+
+
+async def list_registry_catalog(
+    registry_id: StrictInt,
+    ctx: Context = None,
+    last: str | None = None,
+) -> dict | list:
+    """List repositories in a private registry's V2 catalog (with optional cursor pagination via 'last')."""
+    if isinstance(registry_id, bool) or not isinstance(registry_id, int) or registry_id < 1:
+        raise ValueError(f"Invalid 'registry_id' value {registry_id!r}: must be a positive integer.")
+    params: dict[str, Any] = {"registry": registry_id}
+    if last is not None and last.strip():
+        params["last"] = last.strip()
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.get("/api/registry/catalog", params=params)
+
+
+async def list_registry_tags(
+    image: str,
+    ctx: Context = None,
+    registry_id: StrictInt | None = None,
+    page: StrictInt = 1,
+    page_size: StrictInt = 25,
+) -> dict | list:
+    """List tags for an image on Docker Hub or a configured registry (default page_size 25, max 100)."""
+    if not isinstance(image, str) or not image.strip():
+        raise ValueError("'image' must be a non-empty string.")
+    if isinstance(page, bool) or not isinstance(page, int) or page < 1:
+        raise ValueError(f"Invalid 'page' value {page!r}: must be >= 1.")
+    if isinstance(page_size, bool) or not isinstance(page_size, int) or page_size < 1 or page_size > _MAX_DHI_CATALOG_LIMIT:
+        raise ValueError(f"Invalid 'page_size' value {page_size!r}: must be between 1 and {_MAX_DHI_CATALOG_LIMIT}.")
+    params: dict[str, Any] = {"image": image.strip(), "page": page, "pageSize": page_size}
+    if registry_id is not None:
+        params["registry"] = registry_id
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.get("/api/registry/tags", params=params)
+
+
+async def get_registry_tag_info(
+    image: str,
+    tag: str,
+    ctx: Context = None,
+    registry_id: StrictInt | None = None,
+) -> dict:
+    """Resolve compressed size and creation date for a single registry image tag from its manifest."""
+    if not isinstance(image, str) or not image.strip():
+        raise ValueError("'image' must be a non-empty string.")
+    if not isinstance(tag, str) or not tag.strip():
+        raise ValueError("'tag' must be a non-empty string.")
+    params: dict[str, Any] = {"image": image.strip(), "tag": tag.strip()}
+    if registry_id is not None:
+        params["registry"] = registry_id
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.get("/api/registry/tag-info", params=params)
+
+
+async def delete_registry_image(
+    registry_id: StrictInt,
+    image: str,
+    tag: str,
+    ctx: Context = None,
+) -> dict:
+    """⚠️ DESTRUCTIVE: Delete a tagged image from a private registry by resolving and deleting its manifest digest."""
+    if isinstance(registry_id, bool) or not isinstance(registry_id, int) or registry_id < 1:
+        raise ValueError(f"Invalid 'registry_id' value {registry_id!r}: must be a positive integer.")
+    if not isinstance(image, str) or not image.strip():
+        raise ValueError("'image' must be a non-empty string.")
+    if not isinstance(tag, str) or not tag.strip():
+        raise ValueError("'tag' must be a non-empty string.")
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.delete(
+        "/api/registry/image",
+        params={"registry": registry_id, "image": image.strip(), "tag": tag.strip()},
+    )
+
+
 def register_registry_tools(mcp: FastMCP) -> None:
     mcp.add_tool(list_registries)
     mcp.add_tool(get_registry)
@@ -239,3 +331,8 @@ def register_registry_tools(mcp: FastMCP) -> None:
     mcp.add_tool(browse_dhi_catalog)
     mcp.add_tool(list_dhi_categories)
     mcp.add_tool(get_dhi_image_details)
+    mcp.add_tool(search_registry)
+    mcp.add_tool(list_registry_catalog)
+    mcp.add_tool(list_registry_tags)
+    mcp.add_tool(get_registry_tag_info)
+    mcp.add_tool(delete_registry_image)

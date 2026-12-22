@@ -2,10 +2,12 @@
 Utility functions for the Dockhand MCP server.
 """
 
+import json
 import re
 import time
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from pathlib import Path
 from urllib.parse import quote, urlparse
 from typing import Any
 
@@ -25,23 +27,32 @@ def encode_path(value: str) -> str:
     return quote(raw, safe="")
 
 
-_SCP_GIT_URL_RE = re.compile(r"^[a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+:.+$")
+_CONTROL_CHARS_RE = re.compile(r"[\r\n\x00]")
+_SCP_GIT_URL_RE = re.compile(r"^[a-zA-Z0-9._][a-zA-Z0-9._-]*@[a-zA-Z0-9._][a-zA-Z0-9._-]*:.+$")
 
 
 def validate_repo_url(url: str) -> str:
     """Validate that a Git repository URL uses a safe scheme (http, https, ssh, or SCP-style git@host:path)."""
     if not isinstance(url, str) or not url.strip():
         raise ValueError("Repository URL must be a non-empty string.")
+    if _CONTROL_CHARS_RE.search(url):
+        raise ValueError("Repository URL must not contain control characters.")
     cleaned = url.strip()
     lowered = cleaned.lower()
     if lowered.startswith(("ext::", "fd::")):
         raise ValueError(f"Unsupported or unsafe Git transport in repository URL: {url!r}")
     if "://" in cleaned:
         parsed = urlparse(cleaned)
-        if parsed.scheme.lower() not in ("http", "https", "ssh") or not parsed.netloc:
+        scheme = parsed.scheme.lower()
+        if scheme not in ("http", "https", "ssh") or not parsed.netloc:
             raise ValueError(
                 f"Invalid repository URL scheme {parsed.scheme!r}; expected http://, https://, or ssh://."
             )
+        if scheme == "ssh":
+            host = parsed.hostname or ""
+            user = parsed.username or ""
+            if not host or host.startswith("-") or user.startswith("-"):
+                raise ValueError(f"Invalid SSH repository host/username in URL: {url!r}")
         return cleaned
     if _SCP_GIT_URL_RE.match(cleaned):
         return cleaned
@@ -54,11 +65,51 @@ def validate_http_url(url: str, label: str = "URL") -> str:
     """Validate that a URL uses http:// or https:// and includes a host."""
     if not isinstance(url, str) or not url.strip():
         raise ValueError(f"{label} must be a non-empty string.")
+    if _CONTROL_CHARS_RE.search(url):
+        raise ValueError(f"{label} must not contain control characters.")
     cleaned = url.strip()
     parsed = urlparse(cleaned)
     if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
         raise ValueError(f"Invalid {label} {url!r}; expected http:// or https:// with a host.")
     return cleaned
+
+
+def validate_positive_int(
+    value: Any,
+    name: str,
+    max_value: int | None = None,
+) -> int:
+    """Validate that a parameter is a strict positive integer (>= 1 and <= max_value)."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"Invalid '{name}' value {value!r}: must be a positive integer (>= 1).")
+    if max_value is not None and value > max_value:
+        raise ValueError(f"Invalid '{name}' value {value}: must be <= {max_value}.")
+    return value
+
+
+def safe_glob_match(text: str, pattern: str) -> bool:
+    """Polynomial-time glob matcher supporting '*' and '?' without regex backtracking."""
+    ti = pi = 0
+    star_idx = -1
+    match_idx = 0
+    t_len, p_len = len(text), len(pattern)
+    while ti < t_len:
+        if pi < p_len and (pattern[pi] == "?" or pattern[pi] == text[ti]):
+            ti += 1
+            pi += 1
+        elif pi < p_len and pattern[pi] == "*":
+            star_idx = pi
+            match_idx = ti
+            pi += 1
+        elif star_idx != -1:
+            pi = star_idx + 1
+            match_idx += 1
+            ti = match_idx
+        else:
+            return False
+    while pi < p_len and pattern[pi] == "*":
+        pi += 1
+    return pi == p_len
 
 
 def truncate_id(id_str: str | None) -> str | None:
@@ -99,6 +150,7 @@ def filter_labels(labels: dict | None) -> dict | None:
 _SECRET_KEY_PATTERNS = (
     "PASSWORD", "SECRET", "TOKEN", "KEY", "API_KEY", "APIKEY",
     "PRIVATE", "CREDENTIAL", "AUTH", "PASS", "PWD",
+    "CONNECTION_STRING", "CONN_STR", "DSN",
 )
 
 # Dict field names (lowercased) that should never be treated as secret values
@@ -114,12 +166,46 @@ _NON_SECRET_DICT_KEYS = {
 _SENSITIVE_DICT_FIELD_PATTERNS = (
     "password", "secret", "token", "privatekey", "private_key",
     "sshkey", "ssh_key", "tlskey", "tls_key", "tlsclientcert", "tls_client_cert",
-    "passphrase", "apikey", "api_key", "credential", "clientsecret", "client_secret",
+    "passphrase", "apikey", "api_key", "api-key", "credential",
+    "clientsecret", "client_secret", "clientkey", "client_key",
     "bindpassword", "bind_password", "webhooksecret", "webhook_secret",
     "hawsertoken", "hawser_token", "agekey", "age_key",
     "accountkey", "account_key", "accesskey", "access_key",
-    "auth_config", "authconfig",
+    "auth_config", "authconfig", "authorization",
+    "qrcode", "qrdataurl", "otpauthurl", "recoverycode", "backupcode",
+    "kubeconfig", "connectionstring", "connection_string", "dsn",
+    "encryptionkey", "encryption_key", "signingkey", "signing_key",
 )
+
+_SENSITIVE_FILE_EXTS = (
+    ".env", ".yml", ".yaml", ".json", ".toml", ".ini", ".conf", ".cfg",
+    ".properties", ".pem", ".key", ".p12", ".pfx", ".jks",
+)
+_SENSITIVE_FILE_NAMES = frozenset({
+    "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa",
+    ".netrc", ".pgpass", ".my.cnf", ".npmrc", ".pypirc",
+    "credentials", "kubeconfig",
+})
+
+
+def is_sensitive_dict_key(key: str) -> bool:
+    """Return True if a dictionary field name indicates sensitive secret material."""
+    k_lower = str(key).lower()
+    if k_lower in _NON_SECRET_DICT_KEYS:
+        return False
+    if k_lower in ("pass", "pwd") or k_lower.endswith(("_pass", "-pass", "_pwd", "-pwd")):
+        return True
+    return any(pat in k_lower for pat in _SENSITIVE_DICT_FIELD_PATTERNS)
+
+
+def is_sensitive_file_path(file_path: str) -> bool:
+    """Return True if a file path looks like a config, env, or key file that may hold secrets."""
+    name = Path(file_path.replace("\\", "/")).name.lower()
+    return (
+        name.startswith(".env")
+        or name in _SENSITIVE_FILE_NAMES
+        or name.endswith(_SENSITIVE_FILE_EXTS)
+    )
 
 
 def is_secret_key(key: str) -> bool:
@@ -127,12 +213,15 @@ def is_secret_key(key: str) -> bool:
     if not key or not isinstance(key, str):
         return False
     key_upper = key.strip().upper()
+    if key_upper == "PAT" or key_upper.endswith("_PAT"):
+        return True
     return any(pattern in key_upper for pattern in _SECRET_KEY_PATTERNS)
 
 
 def redact_env_secrets(env_list: list | None) -> list | None:
     """
-    Redact values of environment variables whose keys match secret patterns.
+    Redact values of environment variables whose keys match secret patterns
+    or whose values contain URLs with embedded credentials.
     
     Docker stores env vars as ["KEY=VALUE", ...] strings.
     Returns the list with sensitive values replaced by "***REDACTED***".
@@ -145,9 +234,11 @@ def redact_env_secrets(env_list: list | None) -> list | None:
         if not isinstance(entry, str) or "=" not in entry:
             redacted.append(entry)
             continue
-        key, _, _ = entry.partition("=")
+        key, _, val = entry.partition("=")
         if is_secret_key(key):
             redacted.append(f"{key}=***REDACTED***")
+        elif "://" in val:
+            redacted.append(f"{key}={redact_url_credentials(val)}")
         else:
             redacted.append(entry)
     return redacted
@@ -157,14 +248,22 @@ _ENV_LINE_RE = re.compile(
     r"^(\s*(?:-\s*)?(?:export\s+)?)([\"']?)([A-Za-z_][A-Za-z0-9_]*)(\s*=\s*)(.*)$"
 )
 _YAML_KV_LINE_RE = re.compile(
-    r"^(\s*)([\"']?)([A-Za-z_][A-Za-z0-9_]*)\2(\s*:\s*)(\S.*)$"
+    r"^(\s*(?:-\s+)?)([\"']?)([A-Za-z_][A-Za-z0-9_.-]*)\2(\s*:\s*)(\S.*)$"
 )
 _YAML_FLOW_KV_RE = re.compile(
-    r"([\"']?)([A-Za-z_][A-Za-z0-9_]*)\1([ \t]*:[ \t]*)(?:\"(?:\\.|[^\"\\])*\"|'(?:''|[^'])*'|[^\s,}\]\"'][^,}\]]*)"
+    r"([\"']?)([A-Za-z_][A-Za-z0-9_.-]*)\1([ \t]*:[ \t]*)(?:\"(?:\\.|[^\"\\])*\"|'(?:''|[^'])*'|[^\s,}\]\"'][^,}\]]*)"
 )
-
-
 _YAML_BLOCK_SCALAR_RE = re.compile(r"^[|>][+-]?\d*$")
+_PEM_BEGIN_RE = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
+_PEM_END_RE = re.compile(r"-----END [A-Z0-9 ]*PRIVATE KEY-----")
+_INLINE_URL_RE = re.compile(r"(?:rest:)?[a-zA-Z][a-zA-Z0-9+.-]*://[^\s\"'<>]+")
+
+
+def _redact_inline_urls(text: str) -> str:
+    """Redact credentials inside any URLs embedded in a line of text."""
+    if "://" not in text:
+        return text
+    return _INLINE_URL_RE.sub(lambda m: redact_url_credentials(m.group(0)), text)
 
 
 def _redact_flow_mappings(body: str) -> str:
@@ -192,16 +291,19 @@ def truncate_utf8_bytes(text: str, max_bytes: int) -> tuple[str, bool]:
 
 def redact_env_text(raw_text: str | None) -> str | None:
     """
-    Redact values of secret keys in raw .env content or Docker Compose YAML text.
+    Redact values of secret keys in raw .env content, Docker Compose YAML, or logs.
 
     Preserves comments, blank lines, indentation, and non-secret values while
-    replacing secret values with '***REDACTED***'.
+    replacing secret values, PEM private keys, and URL credentials with '***REDACTED***'.
     """
     if not raw_text or not isinstance(raw_text, str):
         return raw_text
 
     out_lines: list[str] = []
     block_secret_indent: int | None = None
+    multiline_env_quote: str | None = None
+    in_pem_key = False
+
     for line in raw_text.splitlines(keepends=True):
         ending = ""
         body = line
@@ -211,6 +313,33 @@ def redact_env_text(raw_text: str | None) -> str | None:
         elif body.endswith("\n"):
             ending = "\n"
             body = body[:-1]
+
+        if in_pem_key:
+            m_end = _PEM_END_RE.search(body)
+            if m_end:
+                in_pem_key = False
+                out_lines.append(f"{m_end.group(0)}{ending}")
+            else:
+                out_lines.append(f"***REDACTED***{ending}")
+            continue
+
+        if multiline_env_quote is not None:
+            if body.rstrip().endswith(multiline_env_quote) and not body.rstrip().endswith(f"\\{multiline_env_quote}"):
+                out_lines.append(f"***REDACTED***{multiline_env_quote}{ending}")
+                multiline_env_quote = None
+            else:
+                out_lines.append(f"***REDACTED***{ending}")
+            continue
+
+        m_begin = _PEM_BEGIN_RE.search(body)
+        if m_begin:
+            m_end = _PEM_END_RE.search(body)
+            if m_end:
+                out_lines.append(f"{m_begin.group(0)} ***REDACTED*** {m_end.group(0)}{ending}")
+            else:
+                in_pem_key = True
+                out_lines.append(f"{m_begin.group(0)}{ending}")
+            continue
 
         stripped = body.lstrip()
         if not stripped or stripped.startswith("#"):
@@ -228,8 +357,20 @@ def redact_env_text(raw_text: str | None) -> str | None:
         if m_env:
             prefix, open_q, key, sep, val = m_env.groups()
             if is_secret_key(key):
+                val_stripped = val.strip()
+                if (
+                    len(val_stripped) >= 1
+                    and val_stripped[0] in ('"', "'")
+                    and (len(val_stripped) == 1 or not val_stripped.endswith(val_stripped[0]))
+                ):
+                    multiline_env_quote = val_stripped[0]
+                    out_lines.append(f"{prefix}{open_q}{key}{sep}{multiline_env_quote}***REDACTED***{ending}")
+                    continue
                 close_q = open_q if open_q and val.endswith(open_q) else ""
                 out_lines.append(f"{prefix}{open_q}{key}{sep}***REDACTED***{close_q}{ending}")
+                continue
+            if "://" in val:
+                out_lines.append(f"{prefix}{open_q}{key}{sep}{_redact_inline_urls(val)}{ending}")
                 continue
 
         m_yaml = _YAML_KV_LINE_RE.match(body)
@@ -243,50 +384,137 @@ def redact_env_text(raw_text: str | None) -> str | None:
                 if not val.startswith(("{", "[")):
                     out_lines.append(f"{indent}{quote}{key}{quote}{sep}***REDACTED***{ending}")
                     continue
+            elif "://" in val and not val.startswith(("{", "[")):
+                out_lines.append(f"{indent}{quote}{key}{quote}{sep}{_redact_inline_urls(val)}{ending}")
+                continue
 
         if "{" in body and "}" in body:
             redacted_flow = _redact_flow_mappings(body)
             if redacted_flow != body:
-                out_lines.append(f"{redacted_flow}{ending}")
+                out_lines.append(f"{_redact_inline_urls(redacted_flow)}{ending}")
                 continue
+
+        if "://" in body:
+            out_lines.append(f"{_redact_inline_urls(body)}{ending}")
+            continue
 
         out_lines.append(line)
 
     return "".join(out_lines)
 
 
-_URL_USERPASS_RE = re.compile(r"^([a-zA-Z][a-zA-Z0-9+.-]*://[^/:@\s]+:)([^@\s]+)(@.*)$")
+def extract_streamed_text(raw: bytes, headers: dict[str, str], stream_truncated: bool) -> str:
+    """Decode streamed file bytes, safely unwrapping JSON {'content': ...} envelopes even when truncated."""
+    text = raw.decode("utf-8", errors="replace")
+    content_type = headers.get("content-type", "")
+    if "application/json" not in content_type:
+        return text
+    if not stream_truncated:
+        try:
+            parsed = json.loads(text)
+            if isinstance(parsed, dict) and "content" in parsed:
+                return str(parsed.get("content") or "")
+            if isinstance(parsed, str):
+                return parsed
+            if isinstance(parsed, (dict, list)):
+                return json.dumps(redact_sensitive_dict(parsed), indent=2)
+        except (ValueError, TypeError):
+            pass
+    # Fallback for truncated JSON envelope: unwrap partial {"content": "...
+    idx = text.find('"content"')
+    if idx != -1:
+        colon = text.find(":", idx + 9)
+        if colon != -1:
+            rest = text[colon + 1 :].lstrip()
+            if rest.startswith('"'):
+                body = rest[1:]
+                body = (
+                    body.replace("\\r\\n", "\n")
+                    .replace("\\n", "\n")
+                    .replace("\\r", "\r")
+                    .replace("\\t", "\t")
+                    .replace('\\"', '"')
+                    .replace("\\\\", "\\")
+                )
+                return body
+    return text
+
+
+def redact_file_content(text: str, file_path: str = "") -> str:
+    """Redact secrets from file text, parsing JSON payloads structurally when possible."""
+    lower_path = file_path.lower()
+    stripped = text.lstrip()
+    is_json_like = lower_path.endswith(".json") or stripped.startswith(("{", "["))
+    if is_json_like:
+        try:
+            parsed = json.loads(text)
+            if isinstance(parsed, (dict, list)):
+                return json.dumps(redact_sensitive_dict(parsed), indent=2)
+        except (ValueError, TypeError):
+            pass
+        # Partial/truncated JSON: redact sensitive key/value pairs directly without requiring closing braces.
+        def _replace_partial_json_kv(match: re.Match[str]) -> str:
+            quote, key, sep = match.group(1), match.group(2), match.group(3)
+            if is_secret_key(key) or is_sensitive_dict_key(key):
+                return f"{quote}{key}{quote}{sep}\"***REDACTED***\""
+            return match.group(0)
+
+        sanitized = _YAML_FLOW_KV_RE.sub(_replace_partial_json_kv, text)
+        return redact_env_text(sanitized) or sanitized
+    return redact_env_text(text) or text
+
+
+_URL_USERPASS_RE = re.compile(r"^([a-zA-Z][a-zA-Z0-9+.-]*://[^/:@\s]*:)([^@\s]+)(@.*)$")
 _URL_TOKEN_USERINFO_RE = re.compile(r"^((?:https?|wss?)://)([^/:@\s]+)(@.*)$", re.IGNORECASE)
 _WEBHOOK_PATH_RE = re.compile(
     r"(https?://[^/\s]+/(?:api/webhooks/\d+|services/[^/\s]+/[^/\s]+)/)([^\s/?#]+)",
     re.IGNORECASE,
 )
+_TELEGRAM_BOT_RE = re.compile(
+    r"(https?://api\.telegram\.org/bot)([^/\s?#]+)",
+    re.IGNORECASE,
+)
+_URL_SECRET_QUERY_RE = re.compile(
+    r"([?&](?:token|api_?key|secret|auth|access_?token|password|pwd|key|sig|signature)=)([^&#\s]+)",
+    re.IGNORECASE,
+)
 
 
 def redact_url_credentials(url: str) -> str:
-    """Redact credentials or tokens embedded in a URL or Apprise URI."""
+    """Redact credentials or tokens embedded in a URL, restic URI, or Apprise URI."""
     if not isinstance(url, str) or "://" not in url:
         return url
 
-    # Redact scheme://user:pass@host
-    m_up = _URL_USERPASS_RE.match(url)
+    prefix = ""
+    working = url
+    if working.lower().startswith("rest:") and "://" in working[5:]:
+        prefix = working[:5]
+        working = working[5:]
+
+    # Redact scheme://user:pass@host (including empty-username scheme://:token@host)
+    m_up = _URL_USERPASS_RE.match(working)
     if m_up:
-        url = f"{m_up.group(1)}***REDACTED***{m_up.group(3)}"
+        working = f"{m_up.group(1)}***REDACTED***{m_up.group(3)}"
     else:
         # Redact scheme://token@host on HTTP(S)/WS(S) URLs
-        m_tok = _URL_TOKEN_USERINFO_RE.match(url)
+        m_tok = _URL_TOKEN_USERINFO_RE.match(working)
         if m_tok:
-            url = f"{m_tok.group(1)}***REDACTED***{m_tok.group(3)}"
+            working = f"{m_tok.group(1)}***REDACTED***{m_tok.group(3)}"
 
-    # Redact Discord / Slack webhook token segments in HTTP(S) URLs
-    url = _WEBHOOK_PATH_RE.sub(r"\1***REDACTED***", url)
+    # Redact Discord / Slack / Telegram webhook/bot token segments in HTTP(S) URLs
+    working = _WEBHOOK_PATH_RE.sub(r"\1***REDACTED***", working)
+    working = _TELEGRAM_BOT_RE.sub(r"\1***REDACTED***", working)
+    working = _URL_SECRET_QUERY_RE.sub(r"\1***REDACTED***", working)
 
     # Non-HTTP Apprise schemes (e.g. discord://id/token, slack://a/b/c, tgram://bot/chat)
-    scheme, _, rest = url.partition("://")
-    if scheme.lower() not in ("http", "https", "ws", "wss", "tcp", "unix", "ssh") and rest:
-        return f"{scheme}://***REDACTED***"
+    scheme, _, rest = working.partition("://")
+    if scheme.lower() not in (
+        "http", "https", "ws", "wss", "tcp", "unix", "ssh", "sftp",
+        "postgres", "postgresql", "mysql", "redis", "rediss", "mongodb", "mongodb+srv", "amqp", "amqps",
+    ) and rest:
+        return f"{prefix}{scheme}://***REDACTED***"
 
-    return url
+    return f"{prefix}{working}"
 
 
 def redact_sensitive_dict(data: Any) -> Any:
@@ -296,7 +524,8 @@ def redact_sensitive_dict(data: Any) -> Any:
     Handles:
     - Structured env var lists (`variables` / `envVars`: `[{'key': ..., 'value': ..., 'isSecret': ...}]`)
     - Dict fields whose names indicate secrets (`webhookSecret`, `clientSecret`, `bindPassword`, etc.)
-    - Embedded credentials in notification/webhook URLs (`urls`, `webhookUrl`)
+    - Lists of secret strings (`recoveryCodes`, `backupCodes`, `tokens`, etc.)
+    - Embedded credentials in URLs, connection strings, and restic/Apprise URIs
     """
     if isinstance(data, list):
         return [redact_sensitive_dict(item) for item in data]
@@ -307,36 +536,41 @@ def redact_sensitive_dict(data: Any) -> Any:
     # Check if this dict itself is a {key, value} env variable entry
     if "key" in data and "value" in data and isinstance(data.get("key"), str):
         copied = dict(data)
+        val = copied.get("value")
         if copied.get("isSecret") is True or is_secret_key(copied["key"]):
-            if copied.get("value") not in (None, "", "***", "***REDACTED***"):
+            if val not in (None, "", "***", "***REDACTED***"):
                 copied["value"] = "***REDACTED***"
+        elif isinstance(val, str) and "://" in val:
+            copied["value"] = redact_url_credentials(val)
         return copied
 
     result: dict[str, Any] = {}
     for k, v in data.items():
         k_lower = str(k).lower()
 
-        if isinstance(v, (dict, list)):
-            if k_lower in ("urls", "webhook_urls", "webhookurls") and isinstance(v, list):
+        if isinstance(v, list):
+            if k_lower in ("urls", "webhook_urls", "webhookurls"):
                 result[k] = [redact_url_credentials(u) if isinstance(u, str) else redact_sensitive_dict(u) for u in v]
+            elif is_sensitive_dict_key(k):
+                result[k] = [
+                    "***REDACTED***" if isinstance(item, str) and item not in ("", "***", "***REDACTED***", "********")
+                    else redact_sensitive_dict(item)
+                    for item in v
+                ]
             else:
                 result[k] = redact_sensitive_dict(v)
             continue
 
-        if isinstance(v, str):
-            if (
-                k_lower in ("url", "webhookurl", "webhook_url", "endpoint", "uri", "callbackurl", "callback_url")
-                or k_lower.endswith(("url", "uri"))
-            ) and "://" in v:
-                result[k] = redact_url_credentials(v)
-                continue
+        if isinstance(v, dict):
+            result[k] = redact_sensitive_dict(v)
+            continue
 
-            if (
-                k_lower not in _NON_SECRET_DICT_KEYS
-                and any(pat in k_lower for pat in _SENSITIVE_DICT_FIELD_PATTERNS)
-                and v not in ("", "***", "***REDACTED***", "********")
-            ):
+        if isinstance(v, str):
+            if is_sensitive_dict_key(k) and v not in ("", "***", "***REDACTED***", "********"):
                 result[k] = "***REDACTED***"
+                continue
+            if "://" in v:
+                result[k] = redact_url_credentials(v)
                 continue
 
         result[k] = v
@@ -467,6 +701,8 @@ def parse_since_to_epoch(since: str | int | None, now_epoch: int | None = None) 
     """
     if since is None:
         return None
+    if isinstance(since, bool):
+        raise ValueError(f"Invalid type for 'since': expected str or int, got bool")
     if isinstance(since, int):
         return since
     if not isinstance(since, str):

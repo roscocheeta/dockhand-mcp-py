@@ -12,7 +12,14 @@ from pathlib import Path
 from typing import Any
 from mcp.server.fastmcp import FastMCP, Context
 from pydantic import StrictInt
-from dockhand_mcp.utils import encode_path
+from dockhand_mcp.utils import encode_path, validate_positive_int
+
+_MAX_VULN_LIST_LIMIT = 500
+_WINDOWS_RESERVED_STEMS = frozenset({
+    "con", "prn", "aux", "nul",
+    *(f"com{i}" for i in range(1, 10)),
+    *(f"lpt{i}" for i in range(1, 10)),
+})
 
 
 _VALID_VULN_GROUP_BY = frozenset({"container", "image", "stack"})
@@ -87,8 +94,7 @@ async def list_vulnerabilities(
                          Mutually exclusive with environment_id.
     """
     environment_id, ctx = _clean_env_ctx(environment_id, ctx)
-    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
-        raise ValueError(f"Invalid 'limit' value {limit!r}: must be a positive integer (>= 1).")
+    limit = validate_positive_int(limit, "limit", max_value=_MAX_VULN_LIST_LIMIT)
     if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
         raise ValueError(f"Invalid 'offset' value {offset!r}: must be a non-negative integer.")
 
@@ -210,9 +216,10 @@ def _sanitize_export_filename(
             or ".." in cleaned
             or cleaned.startswith(".")
             or not _SAFE_FILENAME_RE.match(cleaned)
+            or Path(cleaned).stem.lower() in _WINDOWS_RESERVED_STEMS
         ):
             raise ValueError(
-                f"Invalid filename {raw_name!r}: must be a simple filename using only letters, digits, '.', '_', or '-'."
+                f"Invalid filename {raw_name!r}: must be a simple, non-reserved filename using only letters, digits, '.', '_', or '-'."
             )
         if not cleaned.lower().endswith(f".{fmt}"):
             cleaned = f"{cleaned}.{fmt}"
@@ -222,7 +229,7 @@ def _sanitize_export_filename(
     if match:
         candidate = Path(match.group(1).strip()).name
         candidate = re.sub(r"[^A-Za-z0-9._-]", "_", candidate).lstrip(".")
-        if candidate and ".." not in candidate:
+        if candidate and ".." not in candidate and Path(candidate).stem.lower() not in _WINDOWS_RESERVED_STEMS:
             if not candidate.lower().endswith(f".{fmt}"):
                 candidate = f"{candidate}.{fmt}"
             return candidate
@@ -232,7 +239,12 @@ def _sanitize_export_filename(
 
 def _resolve_export_target(export_dir_raw: str, safe_name: str) -> Path:
     """Resolve and strictly confine an export file path inside DOCKHAND_EXPORT_DIR."""
-    export_root = Path(export_dir_raw).resolve(strict=False)
+    export_dir_path = Path(export_dir_raw)
+    if not export_dir_path.is_absolute():
+        raise ValueError(
+            f"Invalid DOCKHAND_EXPORT_DIR {export_dir_raw!r}: must be an absolute directory path."
+        )
+    export_root = export_dir_path.resolve(strict=False)
     export_root.mkdir(parents=True, exist_ok=True)
     target = export_root / safe_name
     if target.is_symlink():
@@ -321,6 +333,10 @@ async def export_vulnerabilities(
         if not export_dir_raw:
             raise ValueError(
                 "File export requires DOCKHAND_EXPORT_DIR to be configured on the MCP server."
+            )
+        if not Path(export_dir_raw).is_absolute():
+            raise ValueError(
+                f"Invalid DOCKHAND_EXPORT_DIR {export_dir_raw!r}: must be an absolute directory path."
             )
         if filename is not None:
             _sanitize_export_filename(filename, None, fmt)

@@ -330,6 +330,19 @@ class FakeDockhandServer:
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
             return JSONResponse({"updateAvailable": False, "currentVersion": "1.0.62"})
 
+        async def user_mfa(request: Request) -> Response:
+            if not self._is_authorized(request):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            return JSONResponse({
+                "enabled": True,
+                "secret": "JBSWY3DPEHPK3PXP_LEAK",
+                "otpauthUrl": "otpauth://totp/dockhand?secret=LEAK",
+                "qrCode": "data:image/png;base64,LEAK",
+                "qrDataUrl": "data:image/png;base64,LEAK_DATAURL",
+                "recoveryCodes": ["rec-1", "rec-2"],
+                "backupCodes": ["bk-1", "bk-2"],
+            })
+
         return Starlette(
             routes=[
                 Route("/api/auth/login", login, methods=["POST"]),
@@ -357,6 +370,7 @@ class FakeDockhandServer:
                 Route("/api/schedules/executions/{id:int}", schedule_execution_get, methods=["GET"]),
                 Route("/api/system/disk", system_disk, methods=["GET"]),
                 Route("/api/self-update/check", self_update_check, methods=["GET"]),
+                Route("/api/users/{id:int}/mfa", user_mfa, methods=["POST"]),
                 Route("/api/redirect-test", redirect_endpoint, methods=["GET"]),
                 Route("/api/changelog", changelog, methods=["GET"]),
             ]

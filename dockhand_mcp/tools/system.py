@@ -4,9 +4,10 @@ System, meta, and health tools.
 
 from mcp.server.fastmcp import FastMCP, Context
 from pydantic import StrictInt
-from dockhand_mcp.utils import parse_memory_bytes, redact_env_text, truncate_utf8_bytes
+from dockhand_mcp.utils import parse_memory_bytes, redact_env_text, truncate_utf8_bytes, validate_positive_int
 
 _MAX_SELF_UPDATE_LOG_BYTES = 65_536
+_MAX_CHANGELOG_LINES = 500
 
 
 
@@ -30,7 +31,8 @@ async def health_check(ctx: Context = None) -> dict:
     return await client.health_check()
 
 async def get_changelog(ctx: Context = None, max_lines: int = 50) -> str:
-    """Get the Dockhand version changelog. Truncated to max_lines (default 50) to save tokens."""
+    """Get the Dockhand version changelog. Truncated to max_lines (default 50, max 500) to save tokens."""
+    max_lines = validate_positive_int(max_lines, "max_lines", max_value=_MAX_CHANGELOG_LINES)
     client = ctx.request_context.lifespan_context["dockhand"]
     content = await client.get("/api/changelog")
     if content is None:
@@ -163,12 +165,33 @@ async def get_self_update_progress(
     return data
 
 
+async def get_dependencies(ctx: Context = None) -> list | dict:
+    """Return the list of Dockhand's dependencies and external tool images (grype, trivy)."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.get("/api/dependencies")
+
+
+async def get_exposure_status(ctx: Context = None) -> dict:
+    """Check whether Dockhand is exposed beyond localhost with authentication disabled and Docker socket writable."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.get("/api/exposure-status")
+
+
+async def dismiss_exposure_warning(ctx: Context = None) -> dict:
+    """Dismiss the unsecured-exposure warning on the Dockhand instance."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.post("/api/exposure-status")
+
+
 def register_system_tools(mcp: FastMCP) -> None:
     mcp.add_tool(get_server_info)
     mcp.add_tool(get_host_info)
     mcp.add_tool(health_check)
     mcp.add_tool(get_changelog)
     mcp.add_tool(get_system_disk_usage)
+    mcp.add_tool(get_dependencies)
+    mcp.add_tool(get_exposure_status)
+    mcp.add_tool(dismiss_exposure_warning)
     mcp.add_tool(check_self_update)
     mcp.add_tool(trigger_self_update)
     mcp.add_tool(get_self_update_progress)

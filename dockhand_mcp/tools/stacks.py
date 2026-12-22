@@ -2,10 +2,20 @@
 Stack (Docker Compose) management tools.
 """
 
-import fnmatch
 from typing import Any
 from mcp.server.fastmcp import FastMCP, Context
-from dockhand_mcp.utils import encode_path, paginate_items, redact_env_text, redact_sensitive_dict, validate_repo_url
+from dockhand_mcp.utils import (
+    encode_path,
+    paginate_items,
+    redact_env_text,
+    redact_sensitive_dict,
+    safe_glob_match,
+    truncate_utf8_bytes,
+    validate_positive_int,
+    validate_repo_url,
+)
+
+_MAX_DEPLOY_LOG_BYTES = 262_144
 
 
 def _compact_stack(s: dict) -> dict:
@@ -33,7 +43,7 @@ def _compact_stack(s: dict) -> dict:
 
 
 def _normalize_stack_args(name: Any, ctx: Any, env: Any) -> tuple[str, Any, int | None]:
-    if isinstance(name, int):
+    if isinstance(name, int) and not isinstance(name, bool):
         return str(ctx), env, name
     return name, ctx, env
 
@@ -68,7 +78,7 @@ async def list_stacks(
         items = [_compact_stack(s) for s in stacks]
         if search:
             search_pat = search.strip().lower()
-            items = [s for s in items if fnmatch.fnmatchcase((s.get("Name") or "").lower(), search_pat)]
+            items = [s for s in items if safe_glob_match((s.get("Name") or "").lower(), search_pat)]
         items.sort(key=lambda s: ((s.get("Name") or "").lower(), str(s.get("Id") or "")))
         return paginate_items(items, limit=limit, offset=offset)
     return stacks
@@ -481,24 +491,33 @@ async def get_stack_deploy_log(
     environment_id: int | None = None,
     max_bytes: int = 20480,
 ) -> dict:
-    """Get the raw deployment log text for a specific stack deploy run (truncated to max_bytes, default 20KB)."""
-    if isinstance(name, int):
+    """Get the deployment log text for a specific stack deploy run with secret redaction (truncated to max_bytes, default 20KB)."""
+    if isinstance(name, int) and not isinstance(name, bool):
         environment_id, name, run_id, ctx = name, str(run_id), int(ctx), environment_id
+    max_bytes = validate_positive_int(max_bytes, "max_bytes", max_value=_MAX_DEPLOY_LOG_BYTES)
     client = ctx.request_context.lifespan_context["dockhand"]
     data = await client.get(
         f"/api/stacks/{encode_path(name)}/deploys/{encode_path(str(run_id))}/log",
         params={"env": await client.resolve_environment_id(environment_id)}
     )
-    if max_bytes and max_bytes > 0:
-        if isinstance(data, dict):
-            data = dict(data)
-            for key in ("log", "output", "content"):
-                val = data.get(key)
-                if isinstance(val, str) and len(val) > max_bytes:
-                    data[key] = val[:max_bytes] + f"\n... [TRUNCATED AT {max_bytes} BYTES]"
+    if isinstance(data, dict):
+        data = dict(data)
+        for key in ("log", "output", "content"):
+            val = data.get(key)
+            if isinstance(val, str):
+                redacted = redact_env_text(val) or ""
+                clipped, was_truncated = truncate_utf8_bytes(redacted, max_bytes)
+                if was_truncated:
+                    data[key] = clipped + f"\n... [TRUNCATED AT {max_bytes} BYTES]"
                     data["truncated"] = True
-        elif isinstance(data, str) and len(data) > max_bytes:
-            return data[:max_bytes] + f"\n... [TRUNCATED AT {max_bytes} BYTES]"
+                else:
+                    data[key] = clipped
+    elif isinstance(data, str):
+        redacted = redact_env_text(data) or ""
+        clipped, was_truncated = truncate_utf8_bytes(redacted, max_bytes)
+        if was_truncated:
+            return clipped + f"\n... [TRUNCATED AT {max_bytes} BYTES]"
+        return clipped
     return data
 
 async def get_stack_stats(environment_id: int | None = None, ctx: Context = None) -> list:
@@ -621,6 +640,56 @@ async def convert_stack_to_git(
         )
     return redact_sensitive_dict(res)
 
+async def validate_stack_compose(
+    name: str,
+    compose: str,
+    ctx: Context = None,
+    environment_id: int | None = None,
+    env_vars: dict[str, str] | list[dict[str, Any]] | None = None,
+) -> dict:
+    """Run Dockhand's preflight Compose validator/linter on a compose file and return findings with severities and line numbers."""
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("'name' must be a non-empty string.")
+    if not isinstance(compose, str) or not compose.strip():
+        raise ValueError("'compose' must be a non-empty YAML string.")
+    body: dict[str, Any] = {"compose": compose}
+    if env_vars is not None:
+        if isinstance(env_vars, list):
+            body["envVars"] = {
+                str(item["key"]): str(item.get("value", ""))
+                for item in env_vars
+                if isinstance(item, dict) and "key" in item
+            }
+        else:
+            body["envVars"] = env_vars
+    client = ctx.request_context.lifespan_context["dockhand"]
+    env_id = await client.resolve_environment_id(environment_id)
+    return await client.post(
+        f"/api/stacks/{encode_path(name.strip())}/validate",
+        json=body,
+        params={"env": env_id},
+    )
+
+
+async def scan_stacks(ctx: Context = None, path: str | None = None) -> dict | list:
+    """Scan a filesystem path (or all configured external paths) for compose stacks and report adoption/running status."""
+    body: dict[str, Any] = {}
+    if path is not None and path.strip():
+        body["path"] = path.strip()
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.post("/api/stacks/scan", json=body)
+
+
+async def list_stack_sources(
+    environment_id: int | None = None,
+    ctx: Context = None,
+) -> list | dict:
+    """List stack source records (stored compose/env paths, source type, and env-var count)."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    env_id = await client.resolve_environment_id(environment_id)
+    return await client.get("/api/stacks/sources", params={"env": env_id})
+
+
 def register_stack_tools(mcp: FastMCP) -> None:
     mcp.add_tool(list_stacks)
     mcp.add_tool(create_stack)
@@ -633,6 +702,9 @@ def register_stack_tools(mcp: FastMCP) -> None:
     mcp.add_tool(remove_stack_env_vars)
     mcp.add_tool(check_stack_env_collisions)
     mcp.add_tool(validate_stack_env)
+    mcp.add_tool(validate_stack_compose)
+    mcp.add_tool(scan_stacks)
+    mcp.add_tool(list_stack_sources)
     mcp.add_tool(get_stack_delete_preview)
     mcp.add_tool(adopt_stack)
     mcp.add_tool(relocate_stack)

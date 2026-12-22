@@ -224,7 +224,7 @@ async def test_export_vulnerabilities_inline_and_file(mock_client, mock_ctx, tmp
 
     ann = get_tool_annotations("export_vulnerabilities")
     assert ann.readOnlyHint is False
-    assert ann.destructiveHint is False
+    assert ann.destructiveHint is True
 
     from mcp.server.fastmcp import FastMCP
     from dockhand_mcp.tools import register_all_tools

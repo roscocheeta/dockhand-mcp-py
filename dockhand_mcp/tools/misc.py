@@ -6,9 +6,17 @@ import re
 from typing import Any
 from mcp.server.fastmcp import FastMCP, Context
 from pydantic import StrictInt
-from dockhand_mcp.utils import encode_path, redact_env_text, redact_sensitive_dict, truncate_utf8_bytes, validate_http_url
+from dockhand_mcp.utils import (
+    encode_path,
+    redact_env_text,
+    redact_sensitive_dict,
+    truncate_utf8_bytes,
+    validate_http_url,
+    validate_positive_int,
+)
 
 _MAX_EXECUTION_LOG_BYTES = 65_536
+_MAX_SCHEDULE_EXECUTIONS_LIMIT = 500
 
 
 
@@ -402,8 +410,7 @@ async def list_schedule_executions(
     offset: StrictInt = 0,
 ) -> dict:
     """List schedule execution history with server-side filtering and pagination (default limit 25)."""
-    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
-        raise ValueError(f"Invalid 'limit' value {limit!r}: must be a positive integer.")
+    limit = validate_positive_int(limit, "limit", max_value=_MAX_SCHEDULE_EXECUTIONS_LIMIT)
     if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
         raise ValueError(f"Invalid 'offset' value {offset!r}: must be a non-negative integer.")
     params: dict[str, Any] = {"limit": limit, "offset": offset}
@@ -525,10 +532,171 @@ async def update_semver_settings(
     return await client.post("/api/settings/semver", json=body)
 
 
+async def get_config_set(config_set_id: StrictInt, ctx: Context = None) -> dict:
+    """Fetch a single reusable config set by ID (sensitive fields redacted)."""
+    if isinstance(config_set_id, bool) or not isinstance(config_set_id, int) or config_set_id < 1:
+        raise ValueError(f"Invalid 'config_set_id' value {config_set_id!r}: must be a positive integer.")
+    client = ctx.request_context.lifespan_context["dockhand"]
+    data = await client.get(f"/api/config-sets/{encode_path(str(config_set_id))}")
+    return redact_sensitive_dict(data)
+
+
+async def update_config_set(
+    config_set_id: StrictInt,
+    ctx: Context = None,
+    name: str | None = None,
+    description: str | None = None,
+    env_vars: list[dict[str, Any]] | dict[str, Any] | None = None,
+    labels: list[dict[str, Any]] | dict[str, str] | None = None,
+    ports: list[Any] | None = None,
+    volumes: list[Any] | None = None,
+    network_mode: str | None = None,
+    restart_policy: str | None = None,
+) -> dict:
+    """Update an existing reusable config set by ID."""
+    if isinstance(config_set_id, bool) or not isinstance(config_set_id, int) or config_set_id < 1:
+        raise ValueError(f"Invalid 'config_set_id' value {config_set_id!r}: must be a positive integer.")
+    body: dict[str, Any] = {}
+    if env_vars is not None:
+        body["envVars"] = (
+            [{"key": str(k), "value": str(v)} for k, v in env_vars.items()]
+            if isinstance(env_vars, dict)
+            else env_vars
+        )
+    if labels is not None:
+        body["labels"] = (
+            [{"key": str(k), "value": str(v)} for k, v in labels.items()]
+            if isinstance(labels, dict)
+            else labels
+        )
+    for api_key, val in (
+        ("name", name),
+        ("description", description),
+        ("ports", ports),
+        ("volumes", volumes),
+        ("networkMode", network_mode),
+        ("restartPolicy", restart_policy),
+    ):
+        if val is not None:
+            body[api_key] = val
+    if not body:
+        raise ValueError("At least one field must be provided to update a config set.")
+    client = ctx.request_context.lifespan_context["dockhand"]
+    res = await client.put(f"/api/config-sets/{encode_path(str(config_set_id))}", json=body)
+    return redact_sensitive_dict(res)
+
+
+async def delete_config_set(config_set_id: StrictInt, ctx: Context = None) -> dict:
+    """⚠️ DESTRUCTIVE: Delete a reusable config set by ID."""
+    if isinstance(config_set_id, bool) or not isinstance(config_set_id, int) or config_set_id < 1:
+        raise ValueError(f"Invalid 'config_set_id' value {config_set_id!r}: must be a positive integer.")
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.delete(f"/api/config-sets/{encode_path(str(config_set_id))}")
+
+
+async def test_secret_provider(
+    provider_id: StrictInt,
+    ctx: Context = None,
+    config: dict[str, Any] | None = None,
+) -> dict:
+    """Test connectivity for a stored secret provider (optionally against override config fields)."""
+    if isinstance(provider_id, bool) or not isinstance(provider_id, int) or provider_id < 1:
+        raise ValueError(f"Invalid 'provider_id' value {provider_id!r}: must be a positive integer.")
+    body: dict[str, Any] = {"config": config} if config is not None else {}
+    client = ctx.request_context.lifespan_context["dockhand"]
+    res = await client.post(f"/api/secret-providers/{encode_path(str(provider_id))}/test", json=body)
+    return redact_sensitive_dict(res)
+
+
+async def probe_secret_provider(
+    provider_id: StrictInt,
+    ctx: Context = None,
+    selector: str | None = None,
+    refs: list[str] | None = None,
+    stack: str | None = None,
+    environment_id: StrictInt | None = None,
+) -> dict:
+    """Live-probe which secret key NAMES exist in a stored secret provider (key names only; secret values never leave Dockhand)."""
+    if isinstance(provider_id, bool) or not isinstance(provider_id, int) or provider_id < 1:
+        raise ValueError(f"Invalid 'provider_id' value {provider_id!r}: must be a positive integer.")
+    client = ctx.request_context.lifespan_context["dockhand"]
+    body: dict[str, Any] = {}
+    if selector is not None and selector.strip():
+        body["selector"] = selector.strip()
+    if refs is not None:
+        body["refs"] = refs
+    if stack is not None and stack.strip():
+        body["stack"] = stack.strip()
+        body["env"] = await client.resolve_environment_id(environment_id)
+    elif environment_id is not None:
+        body["env"] = environment_id
+    res = await client.post(f"/api/secret-providers/{encode_path(str(provider_id))}/probe", json=body)
+    return redact_sensitive_dict(res)
+
+
+async def get_default_secret_provider(ctx: Context = None) -> dict:
+    """Get the global default secret provider preselected for new stacks."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    res = await client.get("/api/secret-providers/default")
+    return redact_sensitive_dict(res)
+
+
+async def set_default_secret_provider(
+    provider_id: StrictInt | None = None,
+    ctx: Context = None,
+) -> dict:
+    """Set (or clear with provider_id=None) the global default secret provider."""
+    if provider_id is not None and (isinstance(provider_id, bool) or not isinstance(provider_id, int) or provider_id < 1):
+        raise ValueError(f"Invalid 'provider_id' value {provider_id!r}: must be a positive integer or None.")
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.put("/api/secret-providers/default", json={"providerId": provider_id})
+
+
+async def test_notification(notification_id: StrictInt, ctx: Context = None) -> dict:
+    """Send a test notification through a saved notification channel."""
+    if isinstance(notification_id, bool) or not isinstance(notification_id, int) or notification_id < 1:
+        raise ValueError(f"Invalid 'notification_id' value {notification_id!r}: must be a positive integer.")
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.post(f"/api/notifications/{encode_path(str(notification_id))}/test")
+
+
+async def list_notification_event_types(ctx: Context = None) -> dict | list:
+    """List all available notification event types grouped by category."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.get("/api/notifications/trigger-test")
+
+
+async def trigger_test_notification(
+    event_type: str,
+    ctx: Context = None,
+    environment_id: StrictInt | None = None,
+    payload: dict[str, Any] | None = None,
+) -> dict:
+    """Trigger a test notification for a specific event type."""
+    if not isinstance(event_type, str) or not event_type.strip():
+        raise ValueError("'event_type' must be a non-empty string.")
+    cleaned_event = event_type.strip()
+    effective_payload = (
+        payload
+        if payload is not None
+        else {"title": f"Test notification ({cleaned_event})", "message": f"Triggered test for {cleaned_event}"}
+    )
+    if not isinstance(effective_payload, dict) or not effective_payload.get("title") or not effective_payload.get("message"):
+        raise ValueError("'payload' must be a dict containing non-empty 'title' and 'message'.")
+    body: dict[str, Any] = {"eventType": cleaned_event, "payload": effective_payload}
+    if environment_id is not None:
+        body["environmentId"] = environment_id
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.post("/api/notifications/trigger-test", json=body)
+
+
 def register_misc_tools(mcp: FastMCP) -> None:
     mcp.add_tool(list_notifications)
     mcp.add_tool(get_notification)
     mcp.add_tool(create_notification)
+    mcp.add_tool(test_notification)
+    mcp.add_tool(list_notification_event_types)
+    mcp.add_tool(trigger_test_notification)
     mcp.add_tool(list_schedules)
     mcp.add_tool(create_schedule)
     mcp.add_tool(run_schedule)
@@ -553,7 +721,14 @@ def register_misc_tools(mcp: FastMCP) -> None:
     mcp.add_tool(create_secret_provider)
     mcp.add_tool(update_secret_provider)
     mcp.add_tool(delete_secret_provider)
+    mcp.add_tool(test_secret_provider)
+    mcp.add_tool(probe_secret_provider)
+    mcp.add_tool(get_default_secret_provider)
+    mcp.add_tool(set_default_secret_provider)
     mcp.add_tool(list_config_sets)
+    mcp.add_tool(get_config_set)
+    mcp.add_tool(update_config_set)
+    mcp.add_tool(delete_config_set)
     mcp.add_tool(get_auto_update)
     mcp.add_tool(set_auto_update)
     mcp.add_tool(delete_snapshots)
