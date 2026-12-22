@@ -120,7 +120,7 @@ In your extension's MCP settings configuration (`mcp_settings.json`):
 
 ---
 
-## Available Tools (191 Tools)
+## Available Tools (221 Tools)
 
 ### Containers & Scheduled Actions
 - **Inspection & State**: `list_containers` (supports `status="running"`, `search="*pattern*"` wildcard filters, and `limit`/`offset` pagination), `get_container` (with `compact=True`), `inspect_container`, `get_container_stats`, `get_container_top`, `get_container_compose`.
@@ -146,6 +146,12 @@ In your extension's MCP settings configuration (`mcp_settings.json`):
 - **Networks**: `list_networks` (supports `search` and `limit`/`offset` pagination), `get_network`, `inspect_network`, `create_network`, `delete_network`.
 - **Volumes**: `list_volumes` (supports `search` and `limit`/`offset` pagination), `get_volume`, `inspect_volume`, `create_volume`, `delete_volume`.
 - **Images**: `list_images` (supports `search` and `limit`/`offset` pagination), `get_image_history`, `remove_image`, `pull_image` (with optional vulnerability scan), `tag_image`, `push_image`.
+
+### Backups & Restore (Restic — 30 Tools)
+- **Destinations**: `list_backup_destinations` (compact + wildcard search & pagination), `get_backup_destination` (redacts passwords, SSH private keys, TLS certs, and secret `envVars`), `create_backup_destination`, `update_backup_destination`, `delete_backup_destination`, `init_backup_destination`, `test_backup_destination` (saved ID or inline), `verify_backup_destination` (SSE), `run_backup_destination_task` (`unlock`/`check`/`prune`/`stats`/`repair-index`/`repair-snapshots`), `rotate_backup_destination_key`.
+- **Configurations**: `list_backup_configs`, `get_backup_config`, `create_backup_config`, `update_backup_config`, `delete_backup_config`, `run_backup_config` (SSE), `stop_backup_config`.
+- **Snapshots & Inspection**: `list_backup_snapshots` (default `limit=50`), `delete_backup_snapshot`, `batch_delete_backup_snapshots`, `browse_backup_snapshot` (paginated, default `limit=100`), `get_backup_snapshot_metadata` (redacted), `dump_backup_snapshot_file` (bounded streaming `max_bytes=32768`, auto-redacts `.env`/YAML/config secrets), `diff_backup_snapshots` (paginated).
+- **Restore & Helpers**: `get_backup_instance_id`, `get_backup_stack_path`, `list_backup_stack_dir` (paginated), `preview_backup_restore`, `restore_backup` (SSE, supports `keep_git_link` in Dockhand v1.0.62+), `stop_backup_restore`.
 
 ### Security, Users & Preferences
 - **Security & Scans**: `list_vulnerabilities` (supports server-side filtering, `limit`/`offset` pagination, and multi-environment `environment_ids` in Dockhand v1.0.61+), `get_vulnerability_count` (supports `group_by` `'container'`, `'image'`, or `'stack'` in Dockhand v1.0.59+, and multi-environment `environment_ids` without `group_by` in v1.0.61+), `scan_all_vulnerabilities` (supports multi-environment `environment_ids` in v1.0.61+), `export_vulnerabilities` (hybrid CSV/JSON export: bounded inline by default with `max_bytes=32768`, or zero-token streaming to disk inside `DOCKHAND_EXPORT_DIR` when `save_to_file=True`), `list_image_scans`, `scan_image` (Grype or Trivy).

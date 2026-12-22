@@ -26,6 +26,7 @@ from .misc import register_misc_tools
 from .security import register_security_tools
 from .auth_providers import register_auth_provider_tools
 from .tags import register_tag_tools
+from .backups import register_backup_tools
 
 _READ_ONLY_PREFIXES = ("get_", "list_", "inspect_")
 _READ_ONLY_EXACT = frozenset({
@@ -34,6 +35,9 @@ _READ_ONLY_EXACT = frozenset({
     "validate_stack_env",
     "review_git_stack",
     "browse_dhi_catalog",
+    "browse_backup_snapshot",
+    "diff_backup_snapshots",
+    "dump_backup_snapshot_file",
 })
 # Tools that remain available in DOCKHAND_READ_ONLY=true mode by enforcing
 # read-only behavior at runtime (e.g. disabling local file writes).
@@ -54,6 +58,10 @@ _DESTRUCTIVE_EXACT = frozenset({
     "execute_batch_operation",
     "update_environment_build_cache_prune_settings",
     "trigger_environment_build_cache_prune",
+    "run_backup_destination_task",
+    "rotate_backup_destination_key",
+    "batch_delete_backup_snapshots",
+    "restore_backup",
 })
 
 
@@ -176,3 +184,4 @@ def register_all_tools(
     register_security_tools(registrar)
     register_auth_provider_tools(registrar)
     register_tag_tools(registrar)
+    register_backup_tools(registrar)

@@ -113,10 +113,12 @@ _NON_SECRET_DICT_KEYS = {
 # Patterns that indicate a sensitive dictionary field name (lowercased)
 _SENSITIVE_DICT_FIELD_PATTERNS = (
     "password", "secret", "token", "privatekey", "private_key",
-    "sshkey", "ssh_key", "tlskey", "tls_key", "passphrase",
-    "apikey", "api_key", "credential", "clientsecret", "client_secret",
+    "sshkey", "ssh_key", "tlskey", "tls_key", "tlsclientcert", "tls_client_cert",
+    "passphrase", "apikey", "api_key", "credential", "clientsecret", "client_secret",
     "bindpassword", "bind_password", "webhooksecret", "webhook_secret",
     "hawsertoken", "hawser_token", "agekey", "age_key",
+    "accountkey", "account_key", "accesskey", "access_key",
+    "auth_config", "authconfig",
 )
 
 
