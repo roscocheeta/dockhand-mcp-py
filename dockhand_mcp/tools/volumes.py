@@ -2,15 +2,25 @@
 Volume management tools.
 """
 
-import fnmatch
 from typing import Any
 from mcp.server.fastmcp import FastMCP, Context
 from pydantic import StrictInt
-from dockhand_mcp.utils import encode_path, paginate_items, redact_env_text, strip_nulls, truncate_utf8_bytes
+from dockhand_mcp.utils import (
+    encode_path,
+    extract_streamed_text,
+    is_sensitive_file_path,
+    paginate_items,
+    redact_file_content,
+    redact_sensitive_dict,
+    safe_glob_match,
+    strip_nulls,
+    truncate_utf8_bytes,
+    validate_positive_int,
+)
 
 _DEFAULT_VOLUME_FILE_MAX_BYTES = 32_768
 _MAX_VOLUME_FILE_BYTES = 262_144
-_SENSITIVE_VOL_EXTS = (".env", ".yml", ".yaml", ".json", ".toml", ".ini", ".conf", ".cfg", ".properties")
+_MAX_VOLUME_BROWSE_LIMIT = 1000
 
 
 def _compact_volume(v: dict) -> dict:
@@ -48,7 +58,7 @@ async def list_volumes(
             items = [_compact_volume(v) for v in vol_list]
             if search:
                 pat = search.strip().lower()
-                items = [v for v in items if fnmatch.fnmatchcase((v.get("Name") or "").lower(), pat)]
+                items = [v for v in items if safe_glob_match((v.get("Name") or "").lower(), pat)]
             items.sort(key=lambda v: (v.get("Name") or "").lower())
             paginated = paginate_items(items, limit=limit, offset=offset)
             if isinstance(paginated, dict):
@@ -59,25 +69,25 @@ async def list_volumes(
         items = [_compact_volume(v) for v in volumes]
         if search:
             pat = search.strip().lower()
-            items = [v for v in items if fnmatch.fnmatchcase((v.get("Name") or "").lower(), pat)]
+            items = [v for v in items if safe_glob_match((v.get("Name") or "").lower(), pat)]
         items.sort(key=lambda v: (v.get("Name") or "").lower())
         return paginate_items(items, limit=limit, offset=offset)
     return volumes
 
 async def inspect_volume(volume_name: str, ctx: Context = None, environment_id: int | None = None) -> dict:
     """Inspect a specific Docker volume."""
-    if isinstance(volume_name, int):
+    if isinstance(volume_name, int) and not isinstance(volume_name, bool):
         environment_id, volume_name, ctx = volume_name, str(ctx), environment_id
     client = ctx.request_context.lifespan_context["dockhand"]
     data = await client.get(
         f"/api/volumes/{encode_path(volume_name)}", 
         params={"env": await client.resolve_environment_id(environment_id)}
     )
-    return strip_nulls(data)
+    return redact_sensitive_dict(strip_nulls(data))
 
 async def delete_volume(volume_name: str, ctx: Context = None, environment_id: int | None = None) -> dict:
     """⚠️ DESTRUCTIVE: Delete a Docker volume. All data stored in this volume will be permanently lost."""
-    if isinstance(volume_name, int):
+    if isinstance(volume_name, int) and not isinstance(volume_name, bool):
         environment_id, volume_name, ctx = volume_name, str(ctx), environment_id
     client = ctx.request_context.lifespan_context["dockhand"]
     return await client.delete(
@@ -87,14 +97,14 @@ async def delete_volume(volume_name: str, ctx: Context = None, environment_id: i
 
 async def get_volume(volume_name: str, ctx: Context = None, environment_id: int | None = None) -> dict:
     """Get details for a specific Docker volume."""
-    if isinstance(volume_name, int):
+    if isinstance(volume_name, int) and not isinstance(volume_name, bool):
         environment_id, volume_name, ctx = volume_name, str(ctx), environment_id
     client = ctx.request_context.lifespan_context["dockhand"]
     data = await client.get(
         f"/api/volumes/{encode_path(volume_name)}", 
         params={"env": await client.resolve_environment_id(environment_id)}
     )
-    return strip_nulls(data)
+    return redact_sensitive_dict(strip_nulls(data))
 
 async def create_volume(
     name: str,
@@ -114,7 +124,7 @@ async def create_volume(
         driver_opts: Volume driver options as key-value pairs (e.g. for NFS mounts).
         labels: User-defined labels for organizing volumes.
     """
-    if isinstance(name, int):
+    if isinstance(name, int) and not isinstance(name, bool):
         environment_id, name, ctx = name, str(ctx), environment_id
     client = ctx.request_context.lifespan_context["dockhand"]
     body = {
@@ -139,8 +149,7 @@ async def browse_volume(
     """Browse a directory inside a Docker volume via Dockhand's cached helper container (paginated, default limit 100)."""
     if not isinstance(name, str) or not name.strip():
         raise ValueError("'name' must be a non-empty string.")
-    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
-        raise ValueError(f"Invalid 'limit' value {limit!r}: must be a positive integer.")
+    limit = validate_positive_int(limit, "limit", max_value=_MAX_VOLUME_BROWSE_LIMIT)
     if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
         raise ValueError(f"Invalid 'offset' value {offset!r}: must be a non-negative integer.")
     client = ctx.request_context.lifespan_context["dockhand"]
@@ -175,28 +184,21 @@ async def get_volume_file_content(
         raise ValueError("'name' must be a non-empty string.")
     if not isinstance(path, str) or not path.strip():
         raise ValueError("'path' must be a non-empty string.")
-    if (
-        isinstance(max_bytes, bool)
-        or not isinstance(max_bytes, int)
-        or max_bytes < 1
-        or max_bytes > _MAX_VOLUME_FILE_BYTES
-    ):
-        raise ValueError(
-            f"Invalid 'max_bytes' value {max_bytes!r}: must be an integer between 1 and {_MAX_VOLUME_FILE_BYTES}."
-        )
+    max_bytes = validate_positive_int(max_bytes, "max_bytes", max_value=_MAX_VOLUME_FILE_BYTES)
     client = ctx.request_context.lifespan_context["dockhand"]
     env_id = await client.resolve_environment_id(environment_id)
     cleaned_path = path.strip()
-    data = await client.get(
+    stream_cap = min(max_bytes * 2 + 4096, _MAX_VOLUME_FILE_BYTES + 65_536)
+    raw, stream_truncated, headers = await client.download_bytes(
         f"/api/volumes/{encode_path(name.strip())}/browse/content",
         params={"env": env_id, "path": cleaned_path},
+        max_bytes=stream_cap,
     )
-    content = data.get("content", "") if isinstance(data, dict) else (data or "")
-    content_str = str(content)
-    lower_path = cleaned_path.lower()
-    if lower_path.endswith(_SENSITIVE_VOL_EXTS) or "/.env" in lower_path or lower_path == ".env":
-        content_str = redact_env_text(content_str) or ""
-    content_str, truncated = truncate_utf8_bytes(content_str, max_bytes)
+    content_str = extract_streamed_text(raw, headers, stream_truncated)
+    if is_sensitive_file_path(cleaned_path):
+        content_str = redact_file_content(content_str, cleaned_path)
+    content_str, utf8_truncated = truncate_utf8_bytes(content_str, max_bytes)
+    truncated = stream_truncated or utf8_truncated
     result: dict[str, Any] = {
         "path": cleaned_path,
         "truncated": truncated,

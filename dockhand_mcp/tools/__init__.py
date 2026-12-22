@@ -51,16 +51,27 @@ _READ_ONLY_COMPATIBLE = frozenset({
 _DESTRUCTIVE_PREFIXES = ("delete_", "remove_", "prune_", "down_", "reset_", "exec_", "stop_", "restart_")
 _DESTRUCTIVE_EXACT = frozenset({
     "run_container_exec",
+    "create_container_path",
     "write_container_file_content",
     "upload_container_file",
     "chown_container_file",
     "rename_container_file",
     "update_container",
     "update_container_runtime",
+    "update_stack_compose",
+    "update_stack_env",
     "update_stack_env_raw",
+    "deploy_stack",
+    "deploy_git_stack",
+    "sync_and_deploy_git_stack",
+    "relocate_stack",
+    "trigger_git_webhook",
     "execute_batch_operation",
     "update_environment_build_cache_prune_settings",
     "trigger_environment_build_cache_prune",
+    "run_schedule",
+    "run_backup_config",
+    "init_backup_destination",
     "run_backup_destination_task",
     "rotate_backup_destination_key",
     "batch_delete_backup_snapshots",
@@ -73,6 +84,7 @@ _DESTRUCTIVE_EXACT = frozenset({
     "trigger_self_update",
     "manage_user_mfa",
     "disable_user_mfa",
+    "export_vulnerabilities",
 })
 
 
@@ -172,7 +184,7 @@ def register_all_tools(
 ) -> None:
     """Register all tool modules on the FastMCP/MCPServer instance."""
     if read_only is None:
-        read_only = os.environ.get("DOCKHAND_READ_ONLY", "false").lower() in ("true", "1", "yes")
+        read_only = os.environ.get("DOCKHAND_READ_ONLY", "false").strip().lower() in ("true", "1", "yes")
     if disabled_tools is None:
         raw_disabled = os.environ.get("DOCKHAND_DISABLE_TOOLS", "")
         disabled_tools = frozenset(t.strip() for t in raw_disabled.split(",") if t.strip())

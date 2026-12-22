@@ -5,18 +5,11 @@ Git Credential management tools.
 from mcp.server.fastmcp import FastMCP, Context
 from dockhand_mcp.utils import encode_path, redact_sensitive_dict
 
-async def list_git_credentials(ctx: Context = None) -> list:
-    """List Git credentials (passwords stripped for security)."""
+async def list_git_credentials(ctx: Context = None) -> list | dict:
+    """List Git credentials (passwords, tokens, and private keys redacted for security)."""
     client = ctx.request_context.lifespan_context["dockhand"]
     creds = await client.get("/api/git/credentials")
-    
-    _secret_keys = ("password", "token", "sshkey", "sshKey", "Password", "Token", "SshKey")
-    if isinstance(creds, list):
-        for c in creds:
-            for key in _secret_keys:
-                if key in c:
-                    c[key] = "***"
-    return creds
+    return redact_sensitive_dict(creds)
 
 async def create_git_credential(name: str, username: str, ctx: Context = None, password: str | None = None, private_key: str | None = None) -> dict:
     """

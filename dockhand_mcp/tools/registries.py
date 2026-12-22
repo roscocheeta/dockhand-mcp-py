@@ -5,7 +5,7 @@ Docker Registry management tools.
 from typing import Any
 from mcp.server.fastmcp import FastMCP, Context
 from pydantic import StrictInt
-from dockhand_mcp.utils import encode_path, strip_nulls
+from dockhand_mcp.utils import encode_path, strip_nulls, validate_http_url
 
 _MAX_DHI_CATALOG_LIMIT = 100
 _DHI_DESC_MAX_CHARS = 160
@@ -53,7 +53,7 @@ async def create_registry(
     body = {
         "name": name,
         "type": registry_type,
-        "url": url,
+        "url": validate_http_url(url, "registry URL"),
     }
     if username:
         body["username"] = username
@@ -84,7 +84,7 @@ async def update_registry(
     if name:
         body["name"] = name
     if url:
-        body["url"] = url
+        body["url"] = validate_http_url(url, "registry URL")
     if username:
         body["username"] = username
     if password:

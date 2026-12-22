@@ -2,10 +2,20 @@
 Stack (Docker Compose) management tools.
 """
 
-import fnmatch
 from typing import Any
 from mcp.server.fastmcp import FastMCP, Context
-from dockhand_mcp.utils import encode_path, paginate_items, redact_env_text, redact_sensitive_dict, validate_repo_url
+from dockhand_mcp.utils import (
+    encode_path,
+    paginate_items,
+    redact_env_text,
+    redact_sensitive_dict,
+    safe_glob_match,
+    truncate_utf8_bytes,
+    validate_positive_int,
+    validate_repo_url,
+)
+
+_MAX_DEPLOY_LOG_BYTES = 262_144
 
 
 def _compact_stack(s: dict) -> dict:
@@ -33,7 +43,7 @@ def _compact_stack(s: dict) -> dict:
 
 
 def _normalize_stack_args(name: Any, ctx: Any, env: Any) -> tuple[str, Any, int | None]:
-    if isinstance(name, int):
+    if isinstance(name, int) and not isinstance(name, bool):
         return str(ctx), env, name
     return name, ctx, env
 
@@ -68,7 +78,7 @@ async def list_stacks(
         items = [_compact_stack(s) for s in stacks]
         if search:
             search_pat = search.strip().lower()
-            items = [s for s in items if fnmatch.fnmatchcase((s.get("Name") or "").lower(), search_pat)]
+            items = [s for s in items if safe_glob_match((s.get("Name") or "").lower(), search_pat)]
         items.sort(key=lambda s: ((s.get("Name") or "").lower(), str(s.get("Id") or "")))
         return paginate_items(items, limit=limit, offset=offset)
     return stacks
@@ -481,24 +491,33 @@ async def get_stack_deploy_log(
     environment_id: int | None = None,
     max_bytes: int = 20480,
 ) -> dict:
-    """Get the raw deployment log text for a specific stack deploy run (truncated to max_bytes, default 20KB)."""
-    if isinstance(name, int):
+    """Get the deployment log text for a specific stack deploy run with secret redaction (truncated to max_bytes, default 20KB)."""
+    if isinstance(name, int) and not isinstance(name, bool):
         environment_id, name, run_id, ctx = name, str(run_id), int(ctx), environment_id
+    max_bytes = validate_positive_int(max_bytes, "max_bytes", max_value=_MAX_DEPLOY_LOG_BYTES)
     client = ctx.request_context.lifespan_context["dockhand"]
     data = await client.get(
         f"/api/stacks/{encode_path(name)}/deploys/{encode_path(str(run_id))}/log",
         params={"env": await client.resolve_environment_id(environment_id)}
     )
-    if max_bytes and max_bytes > 0:
-        if isinstance(data, dict):
-            data = dict(data)
-            for key in ("log", "output", "content"):
-                val = data.get(key)
-                if isinstance(val, str) and len(val) > max_bytes:
-                    data[key] = val[:max_bytes] + f"\n... [TRUNCATED AT {max_bytes} BYTES]"
+    if isinstance(data, dict):
+        data = dict(data)
+        for key in ("log", "output", "content"):
+            val = data.get(key)
+            if isinstance(val, str):
+                redacted = redact_env_text(val) or ""
+                clipped, was_truncated = truncate_utf8_bytes(redacted, max_bytes)
+                if was_truncated:
+                    data[key] = clipped + f"\n... [TRUNCATED AT {max_bytes} BYTES]"
                     data["truncated"] = True
-        elif isinstance(data, str) and len(data) > max_bytes:
-            return data[:max_bytes] + f"\n... [TRUNCATED AT {max_bytes} BYTES]"
+                else:
+                    data[key] = clipped
+    elif isinstance(data, str):
+        redacted = redact_env_text(data) or ""
+        clipped, was_truncated = truncate_utf8_bytes(redacted, max_bytes)
+        if was_truncated:
+            return clipped + f"\n... [TRUNCATED AT {max_bytes} BYTES]"
+        return clipped
     return data
 
 async def get_stack_stats(environment_id: int | None = None, ctx: Context = None) -> list:

@@ -26,7 +26,11 @@ async def list_environments(ctx: Context = None) -> dict:
     envs = await client.get("/api/environments")
     if isinstance(envs, list):
         return {"environments": [_strip_environment_credentials(e) for e in envs]}
-    return {"environments": envs}
+    if isinstance(envs, dict) and isinstance(envs.get("environments"), list):
+        out = dict(envs)
+        out["environments"] = [_strip_environment_credentials(e) for e in envs["environments"]]
+        return redact_sensitive_dict(out)
+    return {"environments": redact_sensitive_dict(envs)}
 
 async def get_environment(environment_id: int | None = None, ctx: Context = None) -> dict:
     """Get details for a specific environment."""

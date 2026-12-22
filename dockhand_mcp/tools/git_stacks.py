@@ -2,7 +2,6 @@
 Git Stack management tools.
 """
 
-import fnmatch
 from typing import Any
 from mcp.server.fastmcp import FastMCP, Context
 from pydantic import StrictInt
@@ -12,7 +11,9 @@ from dockhand_mcp.utils import (
     redact_env_text,
     redact_sensitive_dict,
     redact_url_credentials,
+    safe_glob_match,
     strip_nulls,
+    truncate_utf8_bytes,
     validate_repo_url,
 )
 
@@ -77,7 +78,7 @@ async def list_git_stacks(
         items = [_compact_git_stack(s) for s in ordered]
         if search:
             search_pat = search.strip().lower()
-            items = [s for s in items if fnmatch.fnmatchcase((s.get("Name") or "").lower(), search_pat)]
+            items = [s for s in items if safe_glob_match((s.get("Name") or "").lower(), search_pat)]
         return paginate_items(items, limit=limit, offset=offset)
     return stacks
 
@@ -324,10 +325,34 @@ def _sanitize_review_result(
     if not isinstance(res, dict):
         return res
     out = dict(res)
-    if not include_content and "hostFiles" in out:
-        host_files = out.pop("hostFiles")
-        if isinstance(host_files, list):
-            out["hostFilesCount"] = len(host_files)
+    if "hostFiles" in out:
+        host_files = out["hostFiles"]
+        if not include_content:
+            out.pop("hostFiles")
+            if isinstance(host_files, list):
+                out["hostFilesCount"] = len(host_files)
+        elif isinstance(host_files, list):
+            sanitized_host_files: list[Any] = []
+            for hf in host_files:
+                if isinstance(hf, dict):
+                    hf_item = redact_sensitive_dict(hf)
+                    for ck in ("content", "oldContent", "newContent"):
+                        val = hf_item.get(ck)
+                        if isinstance(val, str):
+                            redacted = redact_env_text(val) or ""
+                            clipped, was_truncated = truncate_utf8_bytes(redacted, max_file_bytes)
+                            if was_truncated:
+                                clipped = clipped + f"\n... [TRUNCATED AT {max_file_bytes} BYTES]"
+                                hf_item[f"{ck}Truncated"] = True
+                            hf_item[ck] = clipped
+                    sanitized_host_files.append(hf_item)
+                elif isinstance(hf, str):
+                    redacted = redact_env_text(hf) or ""
+                    clipped, _ = truncate_utf8_bytes(redacted, max_file_bytes)
+                    sanitized_host_files.append(clipped)
+                else:
+                    sanitized_host_files.append(hf)
+            out["hostFiles"] = sanitized_host_files
 
     files = out.get("files")
     if isinstance(files, list):

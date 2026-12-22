@@ -18,7 +18,7 @@ from typing import Any, Optional
 
 import httpx
 
-from .utils import redact_url_credentials
+from .utils import redact_env_text, redact_url_credentials
 
 logger = logging.getLogger(__name__)
 
@@ -122,7 +122,8 @@ class DockhandAuth:
             ) from exc
 
         if resp.status_code != 200:
-            detail = resp.text[:300] if resp.text else resp.reason_phrase
+            raw_detail = resp.text[:300] if resp.text else resp.reason_phrase
+            detail = redact_env_text(raw_detail) or raw_detail
             raise DockhandAuthError(
                 f"Dockhand login failed (HTTP {resp.status_code}): {detail}"
             )
@@ -207,7 +208,9 @@ class DockhandClient:
         4. If multiple environments exist, raises ValueError listing available environment IDs.
         """
         if environment_id is not None:
-            return int(environment_id)
+            if isinstance(environment_id, bool) or not isinstance(environment_id, int) or environment_id < 1:
+                raise ValueError(f"Invalid environment_id {environment_id!r}: must be a positive integer.")
+            return environment_id
 
         env_var = os.environ.get("DOCKHAND_DEFAULT_ENV", "").strip()
         if env_var:
@@ -258,7 +261,11 @@ class DockhandClient:
         If an integer (or numeric string) is passed, returns int(stack).
         Otherwise queries GET /api/git/stacks and matches stackName/name.
         """
+        if isinstance(stack, bool):
+            raise ValueError(f"Invalid Git stack identifier {stack!r}: expected positive integer or stack name.")
         if isinstance(stack, int):
+            if stack < 1:
+                raise ValueError(f"Invalid Git stack identifier {stack!r}: must be a positive integer.")
             return stack
 
         s_str = str(stack).strip()
@@ -348,39 +355,51 @@ class DockhandClient:
 
         current_version = self._auth.session_version
         for attempt in range(2):
-            async with self._client.stream("GET", path, **kwargs) as resp:
-                if resp.status_code == 401 and not self._auth.uses_token and attempt == 0:
-                    await self._auth.invalidate_and_retry(self._client, current_version)
-                    continue
-                if resp.status_code >= 400:
-                    err_buf = bytearray()
-                    async for chunk in resp.aiter_bytes():
-                        err_buf.extend(chunk)
-                        if len(err_buf) >= 1024:
-                            break
-                    detail = err_buf[:1024].decode("utf-8", errors="replace")[:300] or resp.reason_phrase
-                    raise DockhandAPIError(resp.status_code, detail, "GET", path)
-                env_error = resp.headers.get("x-dockhand-env-error", "").strip()
-                if env_error:
-                    raise DockhandAPIError(503, f"Environment error: {env_error}", "GET", path)
-
-                buf = bytearray()
-                total_bytes = 0
-                truncated = False
-                async for chunk in resp.aiter_bytes():
-                    if on_chunk is not None:
-                        if total_bytes + len(chunk) > max_bytes:
-                            truncated = True
-                            break
-                        on_chunk(chunk)
-                        total_bytes += len(chunk)
+            need_reauth = False
+            try:
+                async with self._client.stream("GET", path, **kwargs) as resp:
+                    if resp.status_code == 401 and not self._auth.uses_token and attempt == 0:
+                        need_reauth = True
                     else:
-                        buf.extend(chunk)
-                        if len(buf) > max_bytes:
-                            truncated = True
-                            break
-                headers = {k.lower(): v for k, v in resp.headers.items()}
-                return bytes(buf[:max_bytes]), truncated, headers
+                        if resp.status_code >= 400:
+                            err_buf = bytearray()
+                            async for chunk in resp.aiter_bytes():
+                                err_buf.extend(chunk)
+                                if len(err_buf) >= 1024:
+                                    break
+                            raw_detail = err_buf[:1024].decode("utf-8", errors="replace")[:300] or resp.reason_phrase
+                            detail = redact_env_text(raw_detail) or raw_detail
+                            raise DockhandAPIError(resp.status_code, detail, "GET", path)
+                        env_error = resp.headers.get("x-dockhand-env-error", "").strip()
+                        if env_error:
+                            raise DockhandAPIError(503, f"Environment error: {env_error}", "GET", path)
+
+                        buf = bytearray()
+                        total_bytes = 0
+                        truncated = False
+                        async for chunk in resp.aiter_bytes():
+                            if on_chunk is not None:
+                                if total_bytes + len(chunk) > max_bytes:
+                                    truncated = True
+                                    break
+                                on_chunk(chunk)
+                                total_bytes += len(chunk)
+                            else:
+                                buf.extend(chunk)
+                                if len(buf) > max_bytes:
+                                    truncated = True
+                                    break
+                        headers = {k.lower(): v for k, v in resp.headers.items()}
+                        return bytes(buf[:max_bytes]), truncated, headers
+            except httpx.RequestError as exc:
+                raise DockhandAPIError(
+                    503,
+                    f"Request failed: {redact_env_text(str(exc)) or str(exc)}",
+                    "GET",
+                    path,
+                ) from exc
+            if need_reauth:
+                await self._auth.invalidate_and_retry(self._client, current_version)
 
     # ── Health check shorthand ───────────────────────────────────────────
 
@@ -420,14 +439,23 @@ class DockhandClient:
         
         # Dockhand deploy streams can take a long time, use a longer timeout (5 mins)
         kwargs["timeout"] = httpx.Timeout(300.0, connect=10.0)
-        resp = await self._client.request(method, path, **kwargs)
-
-        if resp.status_code == 401 and not self._auth.uses_token:
-            await self._auth.invalidate_and_retry(self._client, current_version)
+        try:
             resp = await self._client.request(method, path, **kwargs)
 
+            if resp.status_code == 401 and not self._auth.uses_token:
+                await self._auth.invalidate_and_retry(self._client, current_version)
+                resp = await self._client.request(method, path, **kwargs)
+        except httpx.RequestError as exc:
+            raise DockhandAPIError(
+                503,
+                f"Request failed: {redact_env_text(str(exc)) or str(exc)}",
+                method,
+                path,
+            ) from exc
+
         if resp.status_code >= 400:
-            detail = resp.text[:300] if resp.text else resp.reason_phrase
+            raw_detail = resp.text[:300] if resp.text else resp.reason_phrase
+            detail = redact_env_text(raw_detail) or raw_detail
             raise DockhandAPIError(resp.status_code, detail, method, path)
 
         return self._parse_sse_response(resp)
@@ -529,18 +557,27 @@ class DockhandClient:
 
         # Capture current session version before making the request
         current_version = self._auth.session_version
-        
-        resp = await self._client.request(method, path, **kwargs)
 
-        # Transparent 401 retry - re-login and try once more.
-        if resp.status_code == 401 and not self._auth.uses_token:
-            logger.info("Received 401 on %s %s, re-authenticating...", method, path)
-            await self._auth.invalidate_and_retry(self._client, current_version)
+        try:
             resp = await self._client.request(method, path, **kwargs)
+
+            # Transparent 401 retry - re-login and try once more.
+            if resp.status_code == 401 and not self._auth.uses_token:
+                logger.info("Received 401 on %s %s, re-authenticating...", method, path)
+                await self._auth.invalidate_and_retry(self._client, current_version)
+                resp = await self._client.request(method, path, **kwargs)
+        except httpx.RequestError as exc:
+            raise DockhandAPIError(
+                503,
+                f"Request failed: {redact_env_text(str(exc)) or str(exc)}",
+                method,
+                path,
+            ) from exc
 
         # Raise on non-2xx (after any retry).
         if resp.status_code >= 400:
-            detail = resp.text[:300] if resp.text else resp.reason_phrase
+            raw_detail = resp.text[:300] if resp.text else resp.reason_phrase
+            detail = redact_env_text(raw_detail) or raw_detail
             raise DockhandAPIError(resp.status_code, detail, method, path)
 
         # Dockhand v1.0.61+ returns HTTP 200 [] with X-Dockhand-Env-Error: unreachable

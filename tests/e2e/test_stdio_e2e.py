@@ -17,7 +17,7 @@ import pytest
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from dockhand_mcp.client import DockhandAuthError, DockhandClient
+from dockhand_mcp.client import DockhandAPIError, DockhandAuthError, DockhandClient
 from tests.e2e.fake_dockhand import FakeDockhandServer
 
 pytestmark = pytest.mark.e2e
@@ -368,5 +368,7 @@ async def test_real_https_self_signed_verify_ssl_toggle():
         async with DockhandClient(
             fake_tls.base_url, api_token=fake_tls.valid_token, verify_ssl=True
         ) as strict_client:
-            with pytest.raises(httpx.ConnectError):
+            with pytest.raises(DockhandAPIError) as exc_info:
                 await strict_client.health_check()
+            assert exc_info.value.status_code == 503
+            assert isinstance(exc_info.value.__cause__, httpx.ConnectError)

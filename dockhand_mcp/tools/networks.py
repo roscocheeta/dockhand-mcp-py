@@ -2,10 +2,9 @@
 Network management tools.
 """
 
-import fnmatch
 from typing import Any
 from mcp.server.fastmcp import FastMCP, Context
-from dockhand_mcp.utils import encode_path, paginate_items, strip_nulls, truncate_id
+from dockhand_mcp.utils import encode_path, paginate_items, safe_glob_match, strip_nulls, truncate_id
 
 
 def _compact_network(n: dict) -> dict:
@@ -42,9 +41,9 @@ async def list_networks(
             pat = search.strip().lower()
             ordered = [
                 n for n in ordered
-                if fnmatch.fnmatchcase(str(n.get("Name") or n.get("name") or "").lower(), pat)
-                or fnmatch.fnmatchcase(str(n.get("Id") or n.get("id") or "").lower(), pat)
-                or fnmatch.fnmatchcase(str(truncate_id(n.get("Id") or n.get("id")) or "").lower(), pat)
+                if safe_glob_match(str(n.get("Name") or n.get("name") or "").lower(), pat)
+                or safe_glob_match(str(n.get("Id") or n.get("id") or "").lower(), pat)
+                or safe_glob_match(str(truncate_id(n.get("Id") or n.get("id")) or "").lower(), pat)
             ]
         items = [_compact_network(n) for n in ordered]
         return paginate_items(items, limit=limit, offset=offset)
@@ -52,7 +51,7 @@ async def list_networks(
 
 async def inspect_network(network_id: str, ctx: Context = None, environment_id: int | None = None) -> dict:
     """Inspect a specific Docker network."""
-    if isinstance(network_id, int):
+    if isinstance(network_id, int) and not isinstance(network_id, bool):
         environment_id, network_id, ctx = network_id, str(ctx), environment_id
     client = ctx.request_context.lifespan_context["dockhand"]
     data = await client.get(

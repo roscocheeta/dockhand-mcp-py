@@ -57,7 +57,8 @@ async def create_user(
         "password": password,
         "role": role
     }
-    return await client.post("/api/users", json=body)
+    res = await client.post("/api/users", json=body)
+    return redact_sensitive_dict(res)
 
 async def update_user(
     user_id: int, 
@@ -79,7 +80,8 @@ async def update_user(
     if role:
         body["role"] = role
         
-    return await client.put(f"/api/users/{encode_path(str(user_id))}", json=body)
+    res = await client.put(f"/api/users/{encode_path(str(user_id))}", json=body)
+    return redact_sensitive_dict(res)
 
 async def delete_user(user_id: int, ctx: Context = None) -> dict:
     """Delete a user."""

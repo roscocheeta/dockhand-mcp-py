@@ -4,9 +4,10 @@ System, meta, and health tools.
 
 from mcp.server.fastmcp import FastMCP, Context
 from pydantic import StrictInt
-from dockhand_mcp.utils import parse_memory_bytes, redact_env_text, truncate_utf8_bytes
+from dockhand_mcp.utils import parse_memory_bytes, redact_env_text, truncate_utf8_bytes, validate_positive_int
 
 _MAX_SELF_UPDATE_LOG_BYTES = 65_536
+_MAX_CHANGELOG_LINES = 500
 
 
 
@@ -30,7 +31,8 @@ async def health_check(ctx: Context = None) -> dict:
     return await client.health_check()
 
 async def get_changelog(ctx: Context = None, max_lines: int = 50) -> str:
-    """Get the Dockhand version changelog. Truncated to max_lines (default 50) to save tokens."""
+    """Get the Dockhand version changelog. Truncated to max_lines (default 50, max 500) to save tokens."""
+    max_lines = validate_positive_int(max_lines, "max_lines", max_value=_MAX_CHANGELOG_LINES)
     client = ctx.request_context.lifespan_context["dockhand"]
     content = await client.get("/api/changelog")
     if content is None:
