@@ -2,8 +2,13 @@
 Docker Registry management tools.
 """
 
+from typing import Any
 from mcp.server.fastmcp import FastMCP, Context
-from dockhand_mcp.utils import encode_path
+from pydantic import StrictInt
+from dockhand_mcp.utils import encode_path, strip_nulls
+
+_MAX_DHI_CATALOG_LIMIT = 100
+_DHI_DESC_MAX_CHARS = 160
 
 
 def _compact_registry(r: dict) -> dict:
@@ -117,6 +122,113 @@ async def get_registry(environment_id: int, registry_id: int, ctx: Context = Non
     )
     return _compact_registry(reg)
 
+def _compact_dhi_item(item: Any) -> Any:
+    """Keep essential Docker Hardened Image catalog fields and trim verbose UI metadata."""
+    if not isinstance(item, dict):
+        return item
+    desc = item.get("description")
+    if isinstance(desc, str) and len(desc) > _DHI_DESC_MAX_CHARS:
+        desc = desc[:_DHI_DESC_MAX_CHARS].rstrip() + "..."
+    compact: dict[str, Any] = {
+        "repo": item.get("repo"),
+        "name": item.get("name"),
+        "description": desc,
+        "pullCount": item.get("pullCount"),
+        "architectures": item.get("architectures"),
+        "categories": item.get("categories"),
+        "facets": item.get("facets"),
+    }
+    return strip_nulls(compact)
+
+
+async def browse_dhi_catalog(
+    registry_id: StrictInt,
+    ctx: Context = None,
+    query: str | None = None,
+    category: str | None = None,
+    offset: StrictInt = 0,
+    limit: StrictInt = 20,
+    compact: bool = True,
+) -> dict:
+    """Browse the Docker Hardened Images (dhi.io) catalog with token-optimized defaults (Dockhand v1.0.62+).
+
+    Requires a configured dhi.io registry ID (from list_registries).
+
+    Args:
+        registry_id: ID of a configured dhi.io registry.
+        ctx: FastMCP Context.
+        query: Optional free-text filter on image name.
+        category: Optional catalog category filter (e.g. 'Security', from list_dhi_categories).
+        offset: Zero-based pagination offset (default: 0).
+        limit: Number of results to return (default: 20, max: 100).
+        compact: If True (default), strips logoUrl/rawPullCount/tools and truncates long descriptions.
+    """
+    if isinstance(registry_id, bool) or not isinstance(registry_id, int) or registry_id < 1:
+        raise ValueError(f"Invalid 'registry_id' value {registry_id!r}: must be a positive integer.")
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        raise ValueError(f"Invalid 'offset' value {offset!r}: must be a non-negative integer.")
+    if (
+        isinstance(limit, bool)
+        or not isinstance(limit, int)
+        or limit < 1
+        or limit > _MAX_DHI_CATALOG_LIMIT
+    ):
+        raise ValueError(
+            f"Invalid 'limit' value {limit!r}: must be an integer between 1 and {_MAX_DHI_CATALOG_LIMIT}."
+        )
+
+    client = ctx.request_context.lifespan_context["dockhand"]
+    params: dict[str, Any] = {
+        "registry": registry_id,
+        "from": offset,
+        "size": limit,
+    }
+    if query is not None and query.strip():
+        params["query"] = query.strip()
+    if category is not None and category.strip():
+        params["category"] = category.strip()
+
+    data = await client.get("/api/registry/dhi/catalog", params=params)
+    if compact and isinstance(data, dict) and isinstance(data.get("results"), list):
+        data = dict(data)
+        data["results"] = [_compact_dhi_item(item) for item in data["results"]]
+    return data
+
+
+async def list_dhi_categories(ctx: Context = None) -> dict:
+    """List available Docker Hardened Images (dhi.io) catalog categories (Dockhand v1.0.62+)."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.get("/api/registry/dhi/categories")
+
+
+async def get_dhi_image_details(
+    registry_id: StrictInt,
+    repo: str,
+    tag: str,
+    ctx: Context = None,
+) -> dict:
+    """Get supply-chain attestation details (CVEs, VEX, SBOM, SLSA level, scans) for a Docker Hardened Image tag (Dockhand v1.0.62+).
+
+    Args:
+        registry_id: ID of a configured dhi.io registry.
+        repo: Bare dhi.io repository name (e.g. 'python', 'nginx').
+        tag: Image tag (e.g. '3.13', 'latest').
+        ctx: FastMCP Context.
+    """
+    if isinstance(registry_id, bool) or not isinstance(registry_id, int) or registry_id < 1:
+        raise ValueError(f"Invalid 'registry_id' value {registry_id!r}: must be a positive integer.")
+    if not isinstance(repo, str) or not repo.strip():
+        raise ValueError("'repo' must be a non-empty string.")
+    if not isinstance(tag, str) or not tag.strip():
+        raise ValueError("'tag' must be a non-empty string.")
+
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.get(
+        "/api/registry/dhi/included",
+        params={"registry": registry_id, "repo": repo.strip(), "tag": tag.strip()},
+    )
+
+
 def register_registry_tools(mcp: FastMCP) -> None:
     mcp.add_tool(list_registries)
     mcp.add_tool(get_registry)
@@ -124,3 +236,6 @@ def register_registry_tools(mcp: FastMCP) -> None:
     mcp.add_tool(update_registry)
     mcp.add_tool(delete_registry)
     mcp.add_tool(test_registry)
+    mcp.add_tool(browse_dhi_catalog)
+    mcp.add_tool(list_dhi_categories)
+    mcp.add_tool(get_dhi_image_details)

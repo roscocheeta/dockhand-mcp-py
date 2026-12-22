@@ -120,7 +120,7 @@ In your extension's MCP settings configuration (`mcp_settings.json`):
 
 ---
 
-## Available Tools (188 Tools)
+## Available Tools (191 Tools)
 
 ### Containers & Scheduled Actions
 - **Inspection & State**: `list_containers` (supports `status="running"`, `search="*pattern*"` wildcard filters, and `limit`/`offset` pagination), `get_container` (with `compact=True`), `inspect_container`, `get_container_stats`, `get_container_top`, `get_container_compose`.
@@ -150,7 +150,7 @@ In your extension's MCP settings configuration (`mcp_settings.json`):
 ### Security, Users & Preferences
 - **Security & Scans**: `list_vulnerabilities` (supports server-side filtering, `limit`/`offset` pagination, and multi-environment `environment_ids` in Dockhand v1.0.61+), `get_vulnerability_count` (supports `group_by` `'container'`, `'image'`, or `'stack'` in Dockhand v1.0.59+, and multi-environment `environment_ids` without `group_by` in v1.0.61+), `scan_all_vulnerabilities` (supports multi-environment `environment_ids` in v1.0.61+), `export_vulnerabilities` (hybrid CSV/JSON export: bounded inline by default with `max_bytes=32768`, or zero-token streaming to disk inside `DOCKHAND_EXPORT_DIR` when `save_to_file=True`), `list_image_scans`, `scan_image` (Grype or Trivy).
 - **Users, Tokens & Passkeys**: `list_users`, `get_user`, `create_user`, `update_user`, `delete_user`, `list_tokens`, `create_token`, `delete_token`, `list_passkeys`, `delete_passkey`, `list_oidc_providers`, `list_ldap_providers`, `test_oidc_provider`, `test_ldap_provider`.
-- **Registries & Secret Providers**: `list_registries`, `get_registry`, `create_registry`, `update_registry`, `delete_registry`, `test_registry`, `list_secret_providers`, `get_secret_provider`, `create_secret_provider`, `update_secret_provider`, `delete_secret_provider` (Psono, SOPS age key, Vaultwarden `bwv://` in Dockhand v1.0.62+).
+- **Registries & Secret Providers**: `list_registries`, `get_registry`, `create_registry`, `update_registry`, `delete_registry`, `test_registry`, `browse_dhi_catalog` (token-optimized Docker Hardened Images catalog browser with `limit=20` and `compact=True` in Dockhand v1.0.62+), `list_dhi_categories`, `get_dhi_image_details` (CVEs, VEX, SBOM, SLSA level, and scan attestations for a `dhi.io` image tag), `list_secret_providers`, `get_secret_provider`, `create_secret_provider`, `update_secret_provider`, `delete_secret_provider` (Psono, SOPS age key, Vaultwarden `bwv://` in Dockhand v1.0.62+).
 - **Batch & Preferences**: `execute_batch_operation`, `get_minimum_release_age`, `set_minimum_release_age`, `get_pinned_digest_report`, `set_pinned_digest_report`, `get_language_preference`, `set_language_preference` (supports `en`, `de`, `es-ES`, `fr-FR`, `fr-CA`, `it`, `nl`, `pl`, `bg`, `ru`, `uk`, `tr`, `pt-BR`, `ko`, `ja`, `zh-CN`, etc.), `get_preferences`, `set_preferences`, `get_theme_settings`, `update_theme_settings`, `get_sidebar_preferences`, `set_grid_preferences`, `get_environment_order`, `set_environment_order`, `reset_environment_order`, `get_tag_order`, `set_tag_order`, `reset_tag_order`, `list_tags`, `create_tag`, `update_tag`, `delete_tag`, `get_stack_tags`, `set_stack_tags`.
 
 ---
