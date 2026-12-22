@@ -528,6 +528,48 @@ async def delete_environment_notification(
     )
 
 
+async def get_hawser_status(ctx: Context = None) -> dict:
+    """Report the Hawser Edge WebSocket endpoint status and list currently connected edge agents."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.get("/api/hawser/connect")
+
+
+async def list_hawser_tokens(ctx: Context = None) -> list | dict:
+    """List all Hawser agent tokens (prefixes/metadata only; sensitive fields redacted)."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    data = await client.get("/api/hawser/tokens")
+    return redact_sensitive_dict(data)
+
+
+async def create_hawser_token(
+    name: str,
+    ctx: Context = None,
+    environment_id: StrictInt | None = None,
+    expires_at: str | None = None,
+) -> dict:
+    """Generate a new Hawser edge agent token for an environment.
+
+    ⚠️ SECURITY WARNING: The one-time plaintext token is returned in the response and will
+    appear in chat history. For production edge agents, prefer generating tokens in the Dockhand UI.
+    """
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("'name' must be a non-empty string.")
+    client = ctx.request_context.lifespan_context["dockhand"]
+    resolved_env_id = await client.resolve_environment_id(environment_id)
+    body: dict = {"name": name.strip(), "environmentId": resolved_env_id}
+    if expires_at is not None and expires_at.strip():
+        body["expiresAt"] = expires_at.strip()
+    return await client.post("/api/hawser/tokens", json=body)
+
+
+async def delete_hawser_token(token_id: StrictInt, ctx: Context = None) -> dict:
+    """⚠️ DESTRUCTIVE: Revoke a Hawser edge agent token by ID."""
+    if isinstance(token_id, bool) or not isinstance(token_id, int) or token_id < 1:
+        raise ValueError(f"Invalid 'token_id' value {token_id!r}: must be a positive integer.")
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.delete("/api/hawser/tokens", params={"id": token_id})
+
+
 def register_environment_tools(mcp: FastMCP) -> None:
     mcp.add_tool(list_environments)
     mcp.add_tool(get_environment)
@@ -556,3 +598,7 @@ def register_environment_tools(mcp: FastMCP) -> None:
     mcp.add_tool(attach_environment_notification)
     mcp.add_tool(update_environment_notification)
     mcp.add_tool(delete_environment_notification)
+    mcp.add_tool(get_hawser_status)
+    mcp.add_tool(list_hawser_tokens)
+    mcp.add_tool(create_hawser_token)
+    mcp.add_tool(delete_hawser_token)

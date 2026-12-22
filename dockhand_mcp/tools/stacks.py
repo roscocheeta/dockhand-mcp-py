@@ -621,6 +621,56 @@ async def convert_stack_to_git(
         )
     return redact_sensitive_dict(res)
 
+async def validate_stack_compose(
+    name: str,
+    compose: str,
+    ctx: Context = None,
+    environment_id: int | None = None,
+    env_vars: dict[str, str] | list[dict[str, Any]] | None = None,
+) -> dict:
+    """Run Dockhand's preflight Compose validator/linter on a compose file and return findings with severities and line numbers."""
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("'name' must be a non-empty string.")
+    if not isinstance(compose, str) or not compose.strip():
+        raise ValueError("'compose' must be a non-empty YAML string.")
+    body: dict[str, Any] = {"compose": compose}
+    if env_vars is not None:
+        if isinstance(env_vars, list):
+            body["envVars"] = {
+                str(item["key"]): str(item.get("value", ""))
+                for item in env_vars
+                if isinstance(item, dict) and "key" in item
+            }
+        else:
+            body["envVars"] = env_vars
+    client = ctx.request_context.lifespan_context["dockhand"]
+    env_id = await client.resolve_environment_id(environment_id)
+    return await client.post(
+        f"/api/stacks/{encode_path(name.strip())}/validate",
+        json=body,
+        params={"env": env_id},
+    )
+
+
+async def scan_stacks(ctx: Context = None, path: str | None = None) -> dict | list:
+    """Scan a filesystem path (or all configured external paths) for compose stacks and report adoption/running status."""
+    body: dict[str, Any] = {}
+    if path is not None and path.strip():
+        body["path"] = path.strip()
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.post("/api/stacks/scan", json=body)
+
+
+async def list_stack_sources(
+    environment_id: int | None = None,
+    ctx: Context = None,
+) -> list | dict:
+    """List stack source records (stored compose/env paths, source type, and env-var count)."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    env_id = await client.resolve_environment_id(environment_id)
+    return await client.get("/api/stacks/sources", params={"env": env_id})
+
+
 def register_stack_tools(mcp: FastMCP) -> None:
     mcp.add_tool(list_stacks)
     mcp.add_tool(create_stack)
@@ -633,6 +683,9 @@ def register_stack_tools(mcp: FastMCP) -> None:
     mcp.add_tool(remove_stack_env_vars)
     mcp.add_tool(check_stack_env_collisions)
     mcp.add_tool(validate_stack_env)
+    mcp.add_tool(validate_stack_compose)
+    mcp.add_tool(scan_stacks)
+    mcp.add_tool(list_stack_sources)
     mcp.add_tool(get_stack_delete_preview)
     mcp.add_tool(adopt_stack)
     mcp.add_tool(relocate_stack)
