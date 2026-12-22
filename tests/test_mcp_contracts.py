@@ -48,7 +48,7 @@ class TestMCPToolSchemaContracts:
         mcp = FastMCP("contract-check")
         register_all_tools(mcp, read_only=False, disabled_tools=frozenset())
         tools = mcp._tool_manager._tools
-        assert len(tools) == 187
+        assert len(tools) == 221
 
         for name, tool in tools.items():
             # 1. No variadic *args or **kwargs in Python signature

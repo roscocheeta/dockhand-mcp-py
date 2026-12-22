@@ -5,14 +5,18 @@ Git Stack management tools.
 import fnmatch
 from typing import Any
 from mcp.server.fastmcp import FastMCP, Context
+from pydantic import StrictInt
 from dockhand_mcp.utils import (
     encode_path,
     paginate_items,
+    redact_env_text,
     redact_sensitive_dict,
     redact_url_credentials,
     strip_nulls,
     validate_repo_url,
 )
+
+_MAX_REVIEW_FILE_BYTES = 65_536
 
 
 def _compact_git_stack(s: dict) -> dict:
@@ -311,9 +315,86 @@ async def convert_git_stack_to_local(
     res = await client.post(f"/api/git/stacks/{encode_path(str(resolved_id))}/detach")
     return redact_sensitive_dict(strip_nulls(res))
 
+def _sanitize_review_result(
+    res: Any,
+    include_content: bool = True,
+    max_file_bytes: int = 8192,
+) -> Any:
+    """Redact secrets and bound file diff payloads from GET /api/git/stacks/{id}/review."""
+    if not isinstance(res, dict):
+        return res
+    out = dict(res)
+    if not include_content and "hostFiles" in out:
+        host_files = out.pop("hostFiles")
+        if isinstance(host_files, list):
+            out["hostFilesCount"] = len(host_files)
+
+    files = out.get("files")
+    if isinstance(files, list):
+        sanitized_files: list[Any] = []
+        for entry in files:
+            if not isinstance(entry, dict):
+                sanitized_files.append(entry)
+                continue
+            item = dict(entry)
+            for content_key in ("oldContent", "newContent"):
+                val = item.get(content_key)
+                if not isinstance(val, str):
+                    continue
+                if not include_content:
+                    del item[content_key]
+                    continue
+                redacted = redact_env_text(val)
+                if len(redacted) > max_file_bytes:
+                    redacted = (
+                        redacted[:max_file_bytes]
+                        + f"\n... [TRUNCATED AT {max_file_bytes} CHARS]"
+                    )
+                    item[f"{content_key}Truncated"] = True
+                item[content_key] = redacted
+            sanitized_files.append(item)
+        out["files"] = sanitized_files
+
+    return strip_nulls(out)
+
+
+async def review_git_stack(
+    stack_id: int | str,
+    ctx: Context = None,
+    include_content: bool = True,
+    max_file_bytes: StrictInt = 8192,
+) -> dict:
+    """Review pending Git changes for a stack (deployed commit vs branch tip) without deploying (Dockhand v1.0.62+).
+
+    Fetches the stack's branch without moving HEAD and compares the last deployed commit
+    with the branch tip. File contents are automatically scanned to redact secrets from
+    env/compose files and truncated to max_file_bytes to protect LLM context.
+
+    Args:
+        stack_id: Numeric ID or name of the Git stack (e.g. 12 or 'radarr').
+        ctx: FastMCP Context.
+        include_content: If False, omits oldContent/newContent diffs and hostFiles for a compact summary.
+        max_file_bytes: Maximum characters per file diff field before truncation (default: 8192, max: 65536).
+    """
+    if (
+        isinstance(max_file_bytes, bool)
+        or not isinstance(max_file_bytes, int)
+        or max_file_bytes < 1
+        or max_file_bytes > _MAX_REVIEW_FILE_BYTES
+    ):
+        raise ValueError(
+            f"Invalid 'max_file_bytes' value {max_file_bytes!r}: must be an integer between 1 and {_MAX_REVIEW_FILE_BYTES}."
+        )
+    client = ctx.request_context.lifespan_context["dockhand"]
+    resolved_id = await client.resolve_git_stack_id(stack_id)
+    res = await client.get(f"/api/git/stacks/{encode_path(str(resolved_id))}/review")
+    return _sanitize_review_result(res, include_content=include_content, max_file_bytes=max_file_bytes)
+
+
 def register_git_stack_tools(mcp: FastMCP) -> None:
     mcp.add_tool(list_git_stacks)
     mcp.add_tool(get_git_stack)
+    mcp.add_tool(review_git_stack)
     mcp.add_tool(deploy_git_stack)
     mcp.add_tool(sync_git_stack)
     mcp.add_tool(sync_and_deploy_git_stack)

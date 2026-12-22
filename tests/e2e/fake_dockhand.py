@@ -147,6 +147,8 @@ class FakeDockhandServer:
         async def containers(request: Request) -> Response:
             if not self._is_authorized(request):
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            if request.query_params.get("env") == "99":
+                return JSONResponse([], headers={"X-Dockhand-Env-Error": "unreachable"})
             return JSONResponse(self.endpoints["containers"]["response"])
 
         async def container_logs(request: Request) -> Response:
@@ -221,6 +223,93 @@ class FakeDockhandServer:
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
             return Response(status_code=204)
 
+        async def backup_destinations(request: Request) -> Response:
+            if not self._is_authorized(request):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            return JSONResponse({
+                "destinations": [
+                    {
+                        "id": 1,
+                        "name": "s3-homelab",
+                        "repository": "s3:https://s3.local/backups",
+                        "password": "leaked_repo_password",
+                        "sshPrivateKey": "-----BEGIN OPENSSH PRIVATE KEY-----",
+                        "tlsClientCert": "-----BEGIN CERTIFICATE-----",
+                        "envVars": {
+                            "AWS_SECRET_ACCESS_KEY": "leaked_s3_secret",
+                            "B2_ACCOUNT_KEY": "leaked_b2_key",
+                            "AWS_REGION": "ap-southeast-2",
+                        },
+                        "testStatus": "ok",
+                    }
+                ]
+            })
+
+        async def backup_destination_get(request: Request) -> Response:
+            if not self._is_authorized(request):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            return JSONResponse({
+                "id": int(request.path_params["id"]),
+                "name": "s3-homelab",
+                "repository": "s3:https://s3.local/backups",
+                "password": "leaked_repo_password",
+                "sshPrivateKey": "-----BEGIN OPENSSH PRIVATE KEY-----",
+                "tlsClientCert": "-----BEGIN CERTIFICATE-----",
+                "envVars": {
+                    "AWS_SECRET_ACCESS_KEY": "leaked_s3_secret",
+                    "B2_ACCOUNT_KEY": "leaked_b2_key",
+                    "AWS_REGION": "ap-southeast-2",
+                },
+            })
+
+        async def backup_snapshot_dump(request: Request) -> Response:
+            if not self._is_authorized(request):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+
+            async def _stream_big_env():
+                yield b"DB_PASSWORD=top_secret_backup_pw\nAPP_MODE=prod\n"
+                for _ in range(50):
+                    yield b"FILLER_LINE=0123456789abcdef\n" * 100
+
+            return StreamingResponse(_stream_big_env(), media_type="text/plain")
+
+        async def backup_sse_job(request: Request) -> Response:
+            if not self._is_authorized(request):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+
+            async def _gen():
+                yield b'data: {"output": "starting backup job"}\r\n\r\n'
+                await asyncio.sleep(0.01)
+                yield b'data: {"output": "backup job done", "success": true}\r\n\r\n'
+
+            return StreamingResponse(_gen(), media_type="text/event-stream")
+
+        async def vuln_export(request: Request) -> Response:
+            if not self._is_authorized(request):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            csv_body = b"CVE,Severity,Package\nCVE-2026-9999,critical,openssl\n"
+            return Response(
+                content=csv_body,
+                media_type="text/csv",
+                headers={"Content-Disposition": 'attachment; filename="vulns-e2e.csv"'},
+            )
+
+        async def git_stack_review(request: Request) -> Response:
+            if not self._is_authorized(request):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            return JSONResponse({
+                "state": "changes",
+                "branch": "main",
+                "files": [
+                    {
+                        "path": "compose.yml",
+                        "status": "modified",
+                        "oldContent": 'environment: {DB_PASSWORD: leaked_old_flow, APP_MODE: dev}\n',
+                        "newContent": 'environment: {DB_PASSWORD: leaked_new_flow, APP_MODE: prod}\n',
+                    }
+                ],
+            })
+
         return Starlette(
             routes=[
                 Route("/api/auth/login", login, methods=["POST"]),
@@ -234,8 +323,15 @@ class FakeDockhandServer:
                 Route("/api/stacks", stacks, methods=["GET"]),
                 Route("/api/stacks/{name}/deploy", stack_deploy, methods=["POST"]),
                 Route("/api/git/stacks", git_stacks, methods=["GET"]),
+                Route("/api/git/stacks/{id:int}/review", git_stack_review, methods=["GET"]),
                 Route("/api/vulnerabilities/count", vuln_count, methods=["GET"]),
+                Route("/api/vulnerabilities/export", vuln_export, methods=["GET"]),
                 Route("/api/prune/build-cache", prune_build_cache, methods=["POST"]),
+                Route("/api/backup/destinations", backup_destinations, methods=["GET"]),
+                Route("/api/backup/destinations/{id:int}", backup_destination_get, methods=["GET"]),
+                Route("/api/backup/snapshots/{id}/dump", backup_snapshot_dump, methods=["GET"]),
+                Route("/api/backup/configs/{id:int}/run", backup_sse_job, methods=["POST"]),
+                Route("/api/backup/restore", backup_sse_job, methods=["POST"]),
                 Route("/api/redirect-test", redirect_endpoint, methods=["GET"]),
                 Route("/api/changelog", changelog, methods=["GET"]),
             ]

@@ -669,3 +669,33 @@ async def test_stacks_legacy_positional_and_edge_branches(mock_client, mock_ctx)
         assert body["contextDir"] == "sub"
         assert body["secretProviderId"] == 3
         assert body["envVars"] == [{"key": "FOO", "value": "bar"}]
+
+
+@pytest.mark.asyncio
+async def test_get_stack_env_raw_redacts_additional_content_v1_0_62(mock_client, mock_ctx):
+    from dockhand_mcp.tools.stacks import get_stack_env_raw
+
+    with respx.mock:
+        respx.get("http://dockhand.test/api/stacks/git-app/env/raw?env=1").mock(
+            side_effect=[
+                Response(
+                    200,
+                    json={
+                        "content": "API_TOKEN=base_secret\nAPP_PORT=8080\n",
+                        "additionalName": "staging.env",
+                        "additionalContent": "DB_PASSWORD=extra_secret\nLOG_LEVEL=info\n",
+                    },
+                ),
+                Response(200, json={"noEnvFile": True}),
+            ]
+        )
+        res = await get_stack_env_raw("git-app", ctx=mock_ctx, environment_id=1)
+        assert "base_secret" not in res["content"]
+        assert "extra_secret" not in res["additionalContent"]
+        assert "APP_PORT=8080" in res["content"]
+        assert "LOG_LEVEL=info" in res["additionalContent"]
+        assert res["additionalName"] == "staging.env"
+
+        empty = await get_stack_env_raw("git-app", ctx=mock_ctx, environment_id=1)
+        assert empty == {"noEnvFile": True}
+

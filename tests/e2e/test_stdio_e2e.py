@@ -54,10 +54,14 @@ async def test_real_stdio_subprocess_full_lifecycle_and_utf8():
 
                 tools_resp = await session.list_tools()
                 tool_names = {t.name for t in tools_resp.tools}
-                assert len(tool_names) == 187
+                assert len(tool_names) == 221
                 assert "prune_build_cache" in tool_names
                 assert "get_environment_build_cache_prune_settings" in tool_names
                 assert "export_vulnerabilities" in tool_names
+                assert "review_git_stack" in tool_names
+                assert "browse_dhi_catalog" in tool_names
+                assert "list_backup_destinations" in tool_names
+                assert "restore_backup" in tool_names
 
                 # 1. health_check triggers real cookie login
                 hc = await session.call_tool("health_check", {})
@@ -125,6 +129,84 @@ async def test_real_stdio_subprocess_full_lifecycle_and_utf8():
                 assert pruned.isError is False
                 assert json.loads(pruned.content[0].text)["jobId"] == "prune-job-001"
 
+                # 11. X-Dockhand-Env-Error: unreachable surfaces explicit error instead of empty list
+                unreach = await session.call_tool("list_containers", {"environment_id": 99})
+                assert unreach.isError is True
+                assert "unreachable" in unreach.content[0].text.lower()
+
+                # 12. review_git_stack redacts Compose flow-mapping secrets over real stdio
+                rev = await session.call_tool("review_git_stack", {"stack_id": 1})
+                assert rev.isError is False
+                assert "leaked_old_flow" not in rev.content[0].text
+                assert "leaked_new_flow" not in rev.content[0].text
+                assert "APP_MODE: prod" in rev.content[0].text
+
+                # 13. Backup destination secret redaction over real wire
+                dest = await session.call_tool("get_backup_destination", {"destination_id": 1})
+                assert dest.isError is False
+                dest_text = dest.content[0].text
+                for secret in ("leaked_repo_password", "BEGIN OPENSSH", "BEGIN CERTIFICATE", "leaked_s3_secret", "leaked_b2_key"):
+                    assert secret not in dest_text
+                assert "ap-southeast-2" in dest_text
+
+                # 14. Backup snapshot file dump streams bounded prefix + redacts .env secrets
+                dumped = await session.call_tool(
+                    "dump_backup_snapshot_file",
+                    {"snapshot_id": "snap1", "destination_id": 1, "path": "/stack/.env", "max_bytes": 1024},
+                )
+                assert dumped.isError is False
+                dumped_data = json.loads(dumped.content[0].text)
+                assert dumped_data["truncated"] is True
+                assert dumped_data["bytesReturned"] == 1024
+                assert "top_secret_backup_pw" not in dumped_data["content"]
+                assert "***REDACTED***" in dumped_data["content"]
+
+                # 15. Backup SSE run & restore over real chunked CRLF stream
+                run_res = await session.call_tool("run_backup_config", {"config_id": 1})
+                assert run_res.isError is False
+                assert json.loads(run_res.content[0].text)["success"] is True
+
+                rest_res = await session.call_tool(
+                    "restore_backup",
+                    {"destination_id": 1, "snapshot_id": "snap1", "confirm_overwrite": True},
+                )
+                assert rest_res.isError is False
+                assert json.loads(rest_res.content[0].text)["success"] is True
+
+                # 16. StrictInt rejects booleans over real MCP stdio before hitting server
+                bad_strict = await session.call_tool(
+                    "dump_backup_snapshot_file",
+                    {"snapshot_id": "snap1", "destination_id": 1, "path": "/a", "max_bytes": True},
+                )
+                assert bad_strict.isError is True
+                assert "max_bytes" in bad_strict.content[0].text
+
+
+@pytest.mark.asyncio
+async def test_real_stdio_subprocess_export_vulnerabilities_to_file(tmp_path):
+    """Verify export_vulnerabilities streams CSV directly to DOCKHAND_EXPORT_DIR with metadata-only MCP output."""
+    with FakeDockhandServer() as fake:
+        params = StdioServerParameters(
+            command=sys.executable,
+            args=["-m", "dockhand_mcp.server"],
+            env=_base_env(fake.base_url, {"DOCKHAND_EXPORT_DIR": str(tmp_path)}),
+        )
+        async with stdio_client(params) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                res = await session.call_tool(
+                    "export_vulnerabilities",
+                    {"environment_id": 1, "format": "csv", "save_to_file": True},
+                )
+                assert res.isError is False
+                data = json.loads(res.content[0].text)
+                assert data["saved"] is True
+                assert data["filename"] == "vulns-e2e.csv"
+                # Raw CSV content must NOT be echoed back into LLM context
+                assert "CVE-2026-9999" not in res.content[0].text
+                written = (tmp_path / "vulns-e2e.csv").read_text(encoding="utf-8")
+                assert "CVE-2026-9999,critical,openssl" in written
+
 
 @pytest.mark.asyncio
 async def test_real_stdio_subprocess_read_only_and_disabled_tools():
@@ -152,6 +234,16 @@ async def test_real_stdio_subprocess_read_only_and_disabled_tools():
                 assert "delete_container" not in names
                 assert "prune_build_cache" not in names
                 assert "trigger_environment_build_cache_prune" not in names
+                # Read-only backup tools ARE available; mutating/destructive backup tools are NOT
+                assert "list_backup_destinations" in names
+                assert "get_backup_destination" in names
+                assert "dump_backup_snapshot_file" in names
+                assert "create_backup_destination" not in names
+                assert "delete_backup_destination" not in names
+                assert "rotate_backup_destination_key" not in names
+                assert "restore_backup" not in names
+                assert "batch_delete_backup_snapshots" not in names
+                assert "run_backup_config" not in names
 
 
 def test_real_stdio_subprocess_missing_url_exits_cleanly_with_empty_stdout():
