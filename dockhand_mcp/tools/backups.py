@@ -8,7 +8,6 @@ Covers all phases of Dockhand's restic-based backup subsystem:
 - Restore (preview, SSE restore, stop) and stack path/directory helpers
 """
 
-import fnmatch
 from typing import Any
 
 from mcp.server.fastmcp import Context, FastMCP
@@ -17,10 +16,13 @@ from pydantic import StrictInt
 from dockhand_mcp.utils import (
     encode_path,
     is_secret_key,
+    is_sensitive_file_path,
     paginate_items,
-    redact_env_text,
+    redact_file_content,
     redact_sensitive_dict,
+    safe_glob_match,
     strip_nulls,
+    validate_positive_int,
 )
 
 _VALID_BACKUP_TARGET_TYPES = frozenset({"container", "stack"})
@@ -34,7 +36,7 @@ _VALID_BACKUP_TASKS = frozenset({
 })
 _DEFAULT_DUMP_MAX_BYTES = 32_768
 _MAX_DUMP_BYTES = 262_144
-_SENSITIVE_FILE_EXTENSIONS = (".env", ".yml", ".yaml", ".json", ".toml", ".ini", ".conf", ".cfg", ".properties")
+_MAX_BACKUP_LIST_LIMIT = 1000
 
 
 def _require_positive_int(val: Any, name: str) -> int:
@@ -58,17 +60,28 @@ def _validate_target_type(target_type: str) -> str:
     return cleaned
 
 
-def _redact_backup_payload(data: Any) -> Any:
-    """Recursively redact passwords, SSH/TLS keys, and secret envVars from backup responses."""
-    redacted = redact_sensitive_dict(data)
-    if isinstance(redacted, dict):
-        env_vars = redacted.get("envVars")
-        if isinstance(env_vars, dict):
-            redacted = dict(redacted)
-            redacted["envVars"] = {
-                k: ("***REDACTED***" if is_secret_key(str(k)) else v)
-                for k, v in env_vars.items()
+def _redact_env_vars_recursive(obj: Any) -> Any:
+    """Recursively redact secret keys inside any nested envVars dict."""
+    if isinstance(obj, list):
+        return [_redact_env_vars_recursive(item) for item in obj]
+    if not isinstance(obj, dict):
+        return obj
+    out: dict[str, Any] = {}
+    for k, v in obj.items():
+        if k == "envVars" and isinstance(v, dict):
+            out[k] = {
+                ek: ("***REDACTED***" if is_secret_key(str(ek)) else ev)
+                for ek, ev in v.items()
             }
+        else:
+            out[k] = _redact_env_vars_recursive(v)
+    return out
+
+
+def _redact_backup_payload(data: Any) -> Any:
+    """Recursively redact passwords, SSH/TLS keys, repository URIs, and secret envVars from backup responses."""
+    redacted = redact_sensitive_dict(data)
+    redacted = _redact_env_vars_recursive(redacted)
     return strip_nulls(redacted)
 
 
@@ -159,8 +172,8 @@ async def list_backup_destinations(
                 d for d in items
                 if isinstance(d, dict)
                 and (
-                    fnmatch.fnmatchcase(str(d.get("name") or "").lower(), pat)
-                    or fnmatch.fnmatchcase(str(d.get("repository") or "").lower(), pat)
+                    safe_glob_match(str(d.get("name") or "").lower(), pat)
+                    or safe_glob_match(str(d.get("repository") or "").lower(), pat)
                 )
             ]
         return paginate_items(items, limit=limit, offset=offset)
@@ -414,7 +427,7 @@ async def list_backup_configs(
             items = [
                 c for c in items
                 if isinstance(c, dict)
-                and fnmatch.fnmatchcase(str(c.get("targetName") or "").lower(), pat)
+                and safe_glob_match(str(c.get("targetName") or "").lower(), pat)
             ]
         return paginate_items(items, limit=limit, offset=offset)
     return _redact_backup_payload(data)
@@ -547,8 +560,7 @@ async def list_backup_snapshots(
     offset: StrictInt = 0,
 ) -> list | dict:
     """List restic snapshots for a backup config, a single destination, or all destinations (default limit 50)."""
-    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
-        raise ValueError(f"Invalid 'limit' value {limit!r}: must be a positive integer.")
+    limit = validate_positive_int(limit, "limit", max_value=_MAX_BACKUP_LIST_LIMIT)
     if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
         raise ValueError(f"Invalid 'offset' value {offset!r}: must be a non-negative integer.")
 
@@ -616,8 +628,7 @@ async def browse_backup_snapshot(
     """List directory entries at a path inside a restic snapshot (paginated, default limit 100)."""
     snap_id = _require_non_empty_str(snapshot_id, "snapshot_id")
     dest_id = _require_positive_int(destination_id, "destination_id")
-    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
-        raise ValueError(f"Invalid 'limit' value {limit!r}: must be a positive integer.")
+    limit = validate_positive_int(limit, "limit", max_value=_MAX_BACKUP_LIST_LIMIT)
     if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
         raise ValueError(f"Invalid 'offset' value {offset!r}: must be a non-negative integer.")
 
@@ -681,9 +692,8 @@ async def dump_backup_snapshot_file(
         max_bytes=max_bytes,
     )
     text = raw.decode("utf-8", errors="replace")
-    lower_path = cleaned_path.lower()
-    if lower_path.endswith(_SENSITIVE_FILE_EXTENSIONS) or "/.env" in lower_path or lower_path == ".env":
-        text = redact_env_text(text) or ""
+    if is_sensitive_file_path(cleaned_path):
+        text = redact_file_content(text, cleaned_path)
 
     result: dict[str, Any] = {
         "path": cleaned_path,
@@ -708,8 +718,7 @@ async def diff_backup_snapshots(
     dest_id = _require_positive_int(destination_id, "destination_id")
     snap_a = _require_non_empty_str(snapshot_a, "snapshot_a")
     snap_b = _require_non_empty_str(snapshot_b, "snapshot_b")
-    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
-        raise ValueError(f"Invalid 'limit' value {limit!r}: must be a positive integer.")
+    limit = validate_positive_int(limit, "limit", max_value=_MAX_BACKUP_LIST_LIMIT)
     if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
         raise ValueError(f"Invalid 'offset' value {offset!r}: must be a non-negative integer.")
 
@@ -751,8 +760,7 @@ async def list_backup_stack_dir(
 ) -> list | dict:
     """Probe the target host and list the contents of a stack's directory for backup selection (paginated)."""
     cleaned_target = _require_non_empty_str(target, "target")
-    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
-        raise ValueError(f"Invalid 'limit' value {limit!r}: must be a positive integer.")
+    limit = validate_positive_int(limit, "limit", max_value=_MAX_BACKUP_LIST_LIMIT)
     if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
         raise ValueError(f"Invalid 'offset' value {offset!r}: must be a non-negative integer.")
 

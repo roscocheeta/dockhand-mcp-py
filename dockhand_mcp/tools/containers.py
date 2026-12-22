@@ -2,21 +2,31 @@
 Container management tools (Read-only for Phase 2b).
 """
 
-import fnmatch
 import json
 from typing import Any
 from mcp.server.fastmcp import FastMCP, Context
 from pydantic import StrictInt
 from dockhand_mcp.utils import (
     encode_path,
+    extract_streamed_text,
+    is_sensitive_file_path,
     truncate_id,
+    truncate_utf8_bytes,
     clean_container_inspect,
     compact_container_inspect,
     redact_env_text,
+    redact_file_content,
     parse_since_to_epoch,
     paginate_items,
     parse_memory_bytes,
+    safe_glob_match,
+    validate_positive_int,
 )
+
+_MAX_CONTAINER_LOG_BYTES = 131_072
+_MAX_CONTAINER_FILE_BYTES = 262_144
+_MAX_EXEC_OUTPUT_BYTES = 262_144
+_MAX_RELEASE_NOTES_BYTES = 65_536
 
 
 def _compact_container(c: dict) -> dict:
@@ -78,9 +88,9 @@ async def list_containers(
             search_pat = search.strip().lower()
             items = [
                 c for c in items
-                if fnmatch.fnmatchcase((c.get("Name") or "").lower().lstrip("/"), search_pat)
-                or fnmatch.fnmatchcase((c.get("DisplayName") or "").lower(), search_pat)
-                or fnmatch.fnmatchcase((c.get("Id") or "").lower(), search_pat)
+                if safe_glob_match((c.get("Name") or "").lower().lstrip("/"), search_pat)
+                or safe_glob_match((c.get("DisplayName") or "").lower(), search_pat)
+                or safe_glob_match((c.get("Id") or "").lower(), search_pat)
             ]
         return paginate_items(items, limit=limit, offset=offset)
     return containers
@@ -154,7 +164,7 @@ async def get_container_logs(
     tail: Number of lines from the end (default 100, max 500).
     """
     environment_id, container_id, ctx = _normalize_container_args(environment_id, container_id, ctx)
-    tail = min(tail, 500)
+    tail = min(validate_positive_int(tail, "tail"), 500)
     client = ctx.request_context.lifespan_context["dockhand"]
     env_id = await client.resolve_environment_id(environment_id)
     params: dict[str, Any] = {"env": env_id, "tail": tail}
@@ -171,9 +181,11 @@ async def get_container_logs(
     )
     if data is None:
         return ""
-    if isinstance(data, dict) and "logs" in data:
-        return data["logs"]
-    return data if isinstance(data, str) else str(data)
+    text = data["logs"] if isinstance(data, dict) and "logs" in data else (data if isinstance(data, str) else str(data))
+    text, truncated = truncate_utf8_bytes(text, _MAX_CONTAINER_LOG_BYTES)
+    if truncated:
+        return text + f"\n... [TRUNCATED AT {_MAX_CONTAINER_LOG_BYTES} BYTES]"
+    return text
 
 async def get_container_stats(
     environment_id: int | None = None,
@@ -228,21 +240,28 @@ async def get_container_file_content(
     max_bytes: int = 10240,
 ) -> str:
     """
-    Read the text content of a file inside a container.
+    Read the text content of a file inside a container with automatic secret redaction for env/config/key files.
     path: Absolute path to the file inside the container.
-    max_bytes: Maximum bytes to return (default 10KB). Content beyond this is truncated.
+    max_bytes: Maximum bytes to return (default 10KB, max 256KB). Content beyond this is truncated.
     """
+    max_bytes = validate_positive_int(max_bytes, "max_bytes", max_value=_MAX_CONTAINER_FILE_BYTES)
     client = ctx.request_context.lifespan_context["dockhand"]
-    content = await client.get(
+    env_id = await client.resolve_environment_id(environment_id)
+    stream_cap = min(max_bytes * 2 + 4096, _MAX_CONTAINER_FILE_BYTES + 65_536)
+    raw, stream_truncated, headers = await client.download_bytes(
         f"/api/containers/{encode_path(container_id)}/files/content",
-        params={"env": await client.resolve_environment_id(environment_id), "path": path},
+        params={"env": env_id, "path": path},
+        max_bytes=stream_cap,
     )
-    if content is None:
+    if not raw:
         return ""
-    if isinstance(content, str) and len(content.encode("utf-8")) > max_bytes:
-        truncated = content.encode("utf-8")[:max_bytes].decode("utf-8", errors="ignore")
-        return truncated + f"\n\n[...truncated at {max_bytes} bytes. Use max_bytes parameter to read more.]"
-    return content
+    text = extract_streamed_text(raw, headers, stream_truncated)
+    if is_sensitive_file_path(path):
+        text = redact_file_content(text, path)
+    text, utf8_truncated = truncate_utf8_bytes(text, max_bytes)
+    if stream_truncated or utf8_truncated:
+        return text + f"\n\n[...truncated at {max_bytes} bytes. Use max_bytes parameter to read more.]"
+    return text
 
 
 async def start_container(
@@ -643,8 +662,9 @@ async def run_container_exec(
         working_dir: Optional working directory.
         max_bytes: Maximum output bytes to capture before truncation (default 10240).
     """
-    if isinstance(container_id, int):
+    if isinstance(container_id, int) and not isinstance(container_id, bool):
         environment_id, container_id, cmd, ctx = container_id, str(cmd), ctx, environment_id
+    max_bytes = validate_positive_int(max_bytes, "max_bytes", max_value=_MAX_EXEC_OUTPUT_BYTES)
     client = ctx.request_context.lifespan_context["dockhand"]
     if isinstance(cmd, str):
         cmd_list = ["/bin/sh", "-c", cmd]
@@ -664,13 +684,15 @@ async def run_container_exec(
         json=body, 
         params={"envId": await client.resolve_environment_id(environment_id)}
     )
-    if isinstance(data, dict) and max_bytes and max_bytes > 0:
+    if isinstance(data, dict):
         data = dict(data)
         for stream_key in ("stdout", "stderr", "output"):
             val = data.get(stream_key)
-            if isinstance(val, str) and len(val) > max_bytes:
-                data[stream_key] = val[:max_bytes] + f"\n... [TRUNCATED AT {max_bytes} BYTES]"
-                data["truncated"] = True
+            if isinstance(val, str):
+                clipped, was_truncated = truncate_utf8_bytes(val, max_bytes)
+                if was_truncated:
+                    data[stream_key] = clipped + f"\n... [TRUNCATED AT {max_bytes} BYTES]"
+                    data["truncated"] = True
     return data
 
 async def delete_container_file(
@@ -750,6 +772,10 @@ async def get_pending_container_updates(
         include_release_notes: If False, omits release notes entirely (default: True).
         max_release_notes_bytes: Maximum bytes per release note before truncation (default: 2048).
     """
+    if include_release_notes and not compact:
+        max_release_notes_bytes = validate_positive_int(
+            max_release_notes_bytes, "max_release_notes_bytes", max_value=_MAX_RELEASE_NOTES_BYTES
+        )
     client = ctx.request_context.lifespan_context["dockhand"]
     env_id = await client.resolve_environment_id(environment_id)
     data = await client.get(
@@ -765,10 +791,10 @@ async def get_pending_container_updates(
             if note_field in res:
                 if compact or not include_release_notes:
                     del res[note_field]
-                elif isinstance(res[note_field], str) and max_release_notes_bytes > 0:
-                    val = res[note_field]
-                    if len(val) > max_release_notes_bytes:
-                        res[note_field] = val[:max_release_notes_bytes] + f"\n... [TRUNCATED AT {max_release_notes_bytes} BYTES]"
+                elif isinstance(res[note_field], str):
+                    clipped, was_truncated = truncate_utf8_bytes(res[note_field], max_release_notes_bytes)
+                    if was_truncated:
+                        res[note_field] = clipped + f"\n... [TRUNCATED AT {max_release_notes_bytes} BYTES]"
                         res[f"{note_field}Truncated"] = True
         return res
 
@@ -789,7 +815,7 @@ async def get_container_scheduled_actions(
     environment_id: int | None = None,
 ) -> dict:
     """Get a container's scheduled start and stop times (HH:MM or cron), along with status, source ('ui' vs 'label'), and error state."""
-    if isinstance(container_name, int):
+    if isinstance(container_name, int) and not isinstance(container_name, bool):
         environment_id, container_name, ctx = container_name, str(ctx), environment_id
     client = ctx.request_context.lifespan_context["dockhand"]
     return await client.get(
@@ -809,7 +835,7 @@ async def set_container_scheduled_actions(
 
     Setting both start_at and stop_at to null/empty removes the schedule.
     """
-    if isinstance(container_name, int):
+    if isinstance(container_name, int) and not isinstance(container_name, bool):
         environment_id, container_name, ctx = container_name, str(ctx), environment_id
     client = ctx.request_context.lifespan_context["dockhand"]
     body: dict[str, Any] = {

@@ -3,6 +3,9 @@ Dashboard and overview tools.
 """
 
 from mcp.server.fastmcp import FastMCP, Context
+from dockhand_mcp.utils import validate_positive_int
+
+_MAX_ACTIVITY_LIMIT = 500
 
 
 async def get_dashboard(environment_id: int | None = None, ctx: Context = None) -> dict:
@@ -15,6 +18,7 @@ async def get_dashboard(environment_id: int | None = None, ctx: Context = None) 
 
 async def get_activity(limit: int = 50, ctx: Context = None) -> list:
     """Get recent activity events across all environments."""
+    limit = validate_positive_int(limit, "limit", max_value=_MAX_ACTIVITY_LIMIT)
     client = ctx.request_context.lifespan_context["dockhand"]
     return await client.get("/api/dashboard/activity", params={"limit": limit})
 

@@ -3,6 +3,9 @@ Audit log management tools.
 """
 
 from mcp.server.fastmcp import FastMCP, Context
+from dockhand_mcp.utils import validate_positive_int
+
+_MAX_AUDIT_LIMIT = 500
 
 
 def _compact_audit(a: dict) -> dict:
@@ -26,6 +29,9 @@ async def get_audit_log(
     action: str | None = None
 ) -> list:
     """Get the audit log of actions performed in Dockhand."""
+    limit = validate_positive_int(limit, "limit", max_value=_MAX_AUDIT_LIMIT)
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        raise ValueError(f"Invalid 'offset' value {offset!r}: must be a non-negative integer.")
     client = ctx.request_context.lifespan_context["dockhand"]
     params = {"limit": limit, "offset": offset}
     if environment_id is not None:

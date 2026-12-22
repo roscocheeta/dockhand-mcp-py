@@ -6,9 +6,17 @@ import re
 from typing import Any
 from mcp.server.fastmcp import FastMCP, Context
 from pydantic import StrictInt
-from dockhand_mcp.utils import encode_path, redact_env_text, redact_sensitive_dict, truncate_utf8_bytes, validate_http_url
+from dockhand_mcp.utils import (
+    encode_path,
+    redact_env_text,
+    redact_sensitive_dict,
+    truncate_utf8_bytes,
+    validate_http_url,
+    validate_positive_int,
+)
 
 _MAX_EXECUTION_LOG_BYTES = 65_536
+_MAX_SCHEDULE_EXECUTIONS_LIMIT = 500
 
 
 
@@ -402,8 +410,7 @@ async def list_schedule_executions(
     offset: StrictInt = 0,
 ) -> dict:
     """List schedule execution history with server-side filtering and pagination (default limit 25)."""
-    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
-        raise ValueError(f"Invalid 'limit' value {limit!r}: must be a positive integer.")
+    limit = validate_positive_int(limit, "limit", max_value=_MAX_SCHEDULE_EXECUTIONS_LIMIT)
     if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
         raise ValueError(f"Invalid 'offset' value {offset!r}: must be a non-negative integer.")
     params: dict[str, Any] = {"limit": limit, "offset": offset}

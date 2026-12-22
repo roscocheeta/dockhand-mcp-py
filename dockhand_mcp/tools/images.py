@@ -2,10 +2,9 @@
 Image management tools.
 """
 
-import fnmatch
 from typing import Any
 from mcp.server.fastmcp import FastMCP, Context
-from dockhand_mcp.utils import encode_path, paginate_items, truncate_id, strip_nulls
+from dockhand_mcp.utils import encode_path, paginate_items, safe_glob_match, truncate_id, strip_nulls
 
 
 def _compact_image(img: dict) -> dict:
@@ -45,9 +44,9 @@ async def list_images(
             pat = search.strip().lower()
             ordered = [
                 i for i in ordered
-                if fnmatch.fnmatchcase(str(i.get("Id") or i.get("id") or "").lower(), pat)
-                or fnmatch.fnmatchcase(str(truncate_id(i.get("Id") or i.get("id")) or "").lower(), pat)
-                or any(fnmatch.fnmatchcase(str(tag).lower(), pat) for tag in (i.get("RepoTags") or i.get("repoTags") or []))
+                if safe_glob_match(str(i.get("Id") or i.get("id") or "").lower(), pat)
+                or safe_glob_match(str(truncate_id(i.get("Id") or i.get("id")) or "").lower(), pat)
+                or any(safe_glob_match(str(tag).lower(), pat) for tag in (i.get("RepoTags") or i.get("repoTags") or []))
             ]
         items = [_compact_image(i) for i in ordered]
         return paginate_items(items, limit=limit, offset=offset)
@@ -55,7 +54,7 @@ async def list_images(
 
 async def get_image_history(image_id: str, ctx: Context = None, environment_id: int | None = None) -> list:
     """Get history for an image."""
-    if isinstance(image_id, int):
+    if isinstance(image_id, int) and not isinstance(image_id, bool):
         environment_id, image_id, ctx = image_id, str(ctx), environment_id
     client = ctx.request_context.lifespan_context["dockhand"]
     data = await client.get(

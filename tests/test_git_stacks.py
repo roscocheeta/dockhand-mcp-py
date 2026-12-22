@@ -15,7 +15,7 @@ async def test_list_git_credentials_masks_all_casings(mock_client):
     mock_ctx = MockContext(mock_client)
     
     mock_data = [
-        {"id": 1, "password": "abc", "Token": "123"},
+        {"id": 1, "password": "abc", "Token": "123", "privateKey": "-----BEGIN OPENSSH PRIVATE KEY-----"},
         {"id": 2, "Password": "xyz", "sshKey": "key", "SshKey": "key2"}
     ]
     
@@ -25,15 +25,16 @@ async def test_list_git_credentials_masks_all_casings(mock_client):
         result = await list_git_credentials(ctx=mock_ctx)
         
         # Verify first item
-        assert result[0]["password"] == "***"
-        assert result[0]["Token"] == "***"
+        assert result[0]["password"] == "***REDACTED***"
+        assert result[0]["Token"] == "***REDACTED***"
+        assert result[0]["privateKey"] == "***REDACTED***"
         assert "abc" not in result[0].values()
         assert "123" not in result[0].values()
         
         # Verify second item
-        assert result[1]["Password"] == "***"
-        assert result[1]["sshKey"] == "***"
-        assert result[1]["SshKey"] == "***"
+        assert result[1]["Password"] == "***REDACTED***"
+        assert result[1]["sshKey"] == "***REDACTED***"
+        assert result[1]["SshKey"] == "***REDACTED***"
         assert "xyz" not in result[1].values()
         assert "key" not in result[1].values()
         assert "key2" not in result[1].values()
