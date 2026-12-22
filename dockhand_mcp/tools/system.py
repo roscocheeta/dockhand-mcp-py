@@ -3,7 +3,10 @@ System, meta, and health tools.
 """
 
 from mcp.server.fastmcp import FastMCP, Context
-from dockhand_mcp.utils import parse_memory_bytes
+from pydantic import StrictInt
+from dockhand_mcp.utils import parse_memory_bytes, redact_env_text, truncate_utf8_bytes
+
+_MAX_SELF_UPDATE_LOG_BYTES = 65_536
 
 
 
@@ -99,11 +102,76 @@ async def prune_build_cache(
     return await client.post_sse("/api/prune/build-cache", params=params)
 
 
+async def get_system_disk_usage(
+    environment_id: int | None = None,
+    ctx: Context = None,
+) -> dict | None:
+    """Return Docker disk usage (df) breakdown for an environment (or null when disabled/unavailable)."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    env_id = await client.resolve_environment_id(environment_id)
+    return await client.get("/api/system/disk", params={"env": env_id})
+
+
+async def check_self_update(ctx: Context = None) -> dict:
+    """Check whether a newer Dockhand server image is available."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.get("/api/self-update/check")
+
+
+async def trigger_self_update(
+    new_image: str | None = None,
+    ctx: Context = None,
+) -> dict:
+    """⚠️ DESTRUCTIVE: Pull a new Dockhand image and hand off to an updater sidecar that replaces the running Dockhand container."""
+    body: dict = {}
+    if new_image is not None and new_image.strip():
+        body["newImage"] = new_image.strip()
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.post("/api/self-update", json=body)
+
+
+async def get_self_update_progress(
+    update_id: str,
+    ctx: Context = None,
+    max_log_bytes: StrictInt = 16384,
+) -> dict:
+    """Poll a Dockhand self-update sidecar container's logs and exit state (logs truncated to max_log_bytes)."""
+    if not isinstance(update_id, str) or not update_id.strip():
+        raise ValueError("'update_id' must be a non-empty string.")
+    if (
+        isinstance(max_log_bytes, bool)
+        or not isinstance(max_log_bytes, int)
+        or max_log_bytes < 1
+        or max_log_bytes > _MAX_SELF_UPDATE_LOG_BYTES
+    ):
+        raise ValueError(
+            f"Invalid 'max_log_bytes' value {max_log_bytes!r}: must be an integer between 1 and {_MAX_SELF_UPDATE_LOG_BYTES}."
+        )
+    client = ctx.request_context.lifespan_context["dockhand"]
+    data = await client.get("/api/self-update/progress", params={"id": update_id.strip()})
+    if isinstance(data, dict):
+        data = dict(data)
+        for key in ("logs", "output"):
+            val = data.get(key)
+            if isinstance(val, str):
+                cleaned = redact_env_text(val) or ""
+                cleaned, was_truncated = truncate_utf8_bytes(cleaned, max_log_bytes)
+                if was_truncated:
+                    cleaned = cleaned + f"\n... [TRUNCATED AT {max_log_bytes} BYTES]"
+                    data["truncated"] = True
+                data[key] = cleaned
+    return data
+
+
 def register_system_tools(mcp: FastMCP) -> None:
     mcp.add_tool(get_server_info)
     mcp.add_tool(get_host_info)
     mcp.add_tool(health_check)
     mcp.add_tool(get_changelog)
+    mcp.add_tool(get_system_disk_usage)
+    mcp.add_tool(check_self_update)
+    mcp.add_tool(trigger_self_update)
+    mcp.add_tool(get_self_update_progress)
     mcp.add_tool(prune_all)
     mcp.add_tool(prune_containers)
     mcp.add_tool(prune_images)

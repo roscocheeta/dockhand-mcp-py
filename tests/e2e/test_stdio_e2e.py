@@ -54,7 +54,7 @@ async def test_real_stdio_subprocess_full_lifecycle_and_utf8():
 
                 tools_resp = await session.list_tools()
                 tool_names = {t.name for t in tools_resp.tools}
-                assert len(tool_names) == 221
+                assert len(tool_names) == 263
                 assert "prune_build_cache" in tool_names
                 assert "get_environment_build_cache_prune_settings" in tool_names
                 assert "export_vulnerabilities" in tool_names
@@ -62,6 +62,9 @@ async def test_real_stdio_subprocess_full_lifecycle_and_utf8():
                 assert "browse_dhi_catalog" in tool_names
                 assert "list_backup_destinations" in tool_names
                 assert "restore_backup" in tool_names
+                assert "get_system_disk_usage" in tool_names
+                assert "list_schedule_executions" in tool_names
+                assert "check_self_update" in tool_names
 
                 # 1. health_check triggers real cookie login
                 hc = await session.call_tool("health_check", {})
@@ -181,6 +184,40 @@ async def test_real_stdio_subprocess_full_lifecycle_and_utf8():
                 assert bad_strict.isError is True
                 assert "max_bytes" in bad_strict.content[0].text
 
+                # 17. Tier 1 E2E: volume file redaction + truncation, schedule execution log redaction,
+                #     disk usage, self-update check, and batch container update SSE
+                vf = await session.call_tool(
+                    "get_volume_file_content",
+                    {"name": "app-data", "path": "/.env", "max_bytes": 64},
+                )
+                assert vf.isError is False
+                vf_data = json.loads(vf.content[0].text)
+                assert vf_data["truncated"] is True
+                assert "leaked_vol_secret" not in vf_data["content"]
+                assert "***REDACTED***" in vf_data["content"]
+
+                se = await session.call_tool(
+                    "get_schedule_execution",
+                    {"execution_id": 7, "max_log_bytes": 64},
+                )
+                assert se.isError is False
+                se_data = json.loads(se.content[0].text)
+                assert se_data["truncated"] is True
+                assert "leaked_exec_tok" not in se_data["logs"]
+                assert "***REDACTED***" in se_data["logs"]
+
+                disk = await session.call_tool("get_system_disk_usage", {})
+                assert disk.isError is False
+                assert json.loads(disk.content[0].text)["imagesSize"] == 1024000
+
+                su = await session.call_tool("check_self_update", {})
+                assert su.isError is False
+                assert json.loads(su.content[0].text)["updateAvailable"] is False
+
+                bu = await session.call_tool("batch_update_containers", {"container_ids": ["c1", "c2"]})
+                assert bu.isError is False
+                assert json.loads(bu.content[0].text)["success"] is True
+
 
 @pytest.mark.asyncio
 async def test_real_stdio_subprocess_export_vulnerabilities_to_file(tmp_path):
@@ -244,6 +281,15 @@ async def test_real_stdio_subprocess_read_only_and_disabled_tools():
                 assert "restore_backup" not in names
                 assert "batch_delete_backup_snapshots" not in names
                 assert "run_backup_config" not in names
+                # Tier 1 read-only vs destructive isolation
+                assert "browse_volume" in names
+                assert "get_system_disk_usage" in names
+                assert "check_self_update" in names
+                assert "list_schedule_executions" in names
+                assert "trigger_self_update" not in names
+                assert "batch_update_containers" not in names
+                assert "clear_scanner_cache" not in names
+                assert "disconnect_container_from_network" not in names
 
 
 def test_real_stdio_subprocess_missing_url_exits_cleanly_with_empty_stdout():

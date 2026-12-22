@@ -310,6 +310,26 @@ class FakeDockhandServer:
                 ],
             })
 
+        async def volume_browse_content(request: Request) -> Response:
+            if not self._is_authorized(request):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            return JSONResponse({"content": "SECRET_KEY=leaked_vol_secret\nAPP_PORT=8080\n" + ("X" * 500)})
+
+        async def schedule_execution_get(request: Request) -> Response:
+            if not self._is_authorized(request):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            return JSONResponse({"id": 7, "status": "failed", "logs": "API_TOKEN=leaked_exec_tok\n" + ("Y" * 500)})
+
+        async def system_disk(request: Request) -> Response:
+            if not self._is_authorized(request):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            return JSONResponse({"imagesSize": 1024000, "containersSize": 204800})
+
+        async def self_update_check(request: Request) -> Response:
+            if not self._is_authorized(request):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            return JSONResponse({"updateAvailable": False, "currentVersion": "1.0.62"})
+
         return Starlette(
             routes=[
                 Route("/api/auth/login", login, methods=["POST"]),
@@ -320,6 +340,7 @@ class FakeDockhandServer:
                 Route("/api/containers/{cid}/logs", container_logs, methods=["GET"]),
                 Route("/api/containers/{cid}/files/content", container_file_content, methods=["GET"]),
                 Route("/api/containers/{cid}/start", container_start, methods=["POST"]),
+                Route("/api/containers/batch-update-stream", backup_sse_job, methods=["POST"]),
                 Route("/api/stacks", stacks, methods=["GET"]),
                 Route("/api/stacks/{name}/deploy", stack_deploy, methods=["POST"]),
                 Route("/api/git/stacks", git_stacks, methods=["GET"]),
@@ -332,6 +353,10 @@ class FakeDockhandServer:
                 Route("/api/backup/snapshots/{id}/dump", backup_snapshot_dump, methods=["GET"]),
                 Route("/api/backup/configs/{id:int}/run", backup_sse_job, methods=["POST"]),
                 Route("/api/backup/restore", backup_sse_job, methods=["POST"]),
+                Route("/api/volumes/{name}/browse/content", volume_browse_content, methods=["GET"]),
+                Route("/api/schedules/executions/{id:int}", schedule_execution_get, methods=["GET"]),
+                Route("/api/system/disk", system_disk, methods=["GET"]),
+                Route("/api/self-update/check", self_update_check, methods=["GET"]),
                 Route("/api/redirect-test", redirect_endpoint, methods=["GET"]),
                 Route("/api/changelog", changelog, methods=["GET"]),
             ]

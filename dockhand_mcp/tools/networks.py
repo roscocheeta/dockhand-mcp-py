@@ -124,9 +124,60 @@ async def get_network(network_id: str, ctx: Context = None, environment_id: int 
     )
     return strip_nulls(data)
 
+async def connect_container_to_network(
+    network_id: str,
+    container_id: str,
+    ctx: Context = None,
+    environment_id: int | None = None,
+    container_name: str | None = None,
+) -> dict:
+    """Connect a container to a Docker network."""
+    if not isinstance(network_id, str) or not network_id.strip():
+        raise ValueError("'network_id' must be a non-empty string.")
+    if not isinstance(container_id, str) or not container_id.strip():
+        raise ValueError("'container_id' must be a non-empty string.")
+    body: dict[str, str] = {"containerId": container_id.strip()}
+    if container_name is not None and container_name.strip():
+        body["containerName"] = container_name.strip()
+    client = ctx.request_context.lifespan_context["dockhand"]
+    env_id = await client.resolve_environment_id(environment_id)
+    return await client.post(
+        f"/api/networks/{encode_path(network_id.strip())}/connect",
+        json=body,
+        params={"env": env_id},
+    )
+
+
+async def disconnect_container_from_network(
+    network_id: str,
+    container_id: str,
+    ctx: Context = None,
+    environment_id: int | None = None,
+    container_name: str | None = None,
+    force: bool = False,
+) -> dict:
+    """⚠️ DESTRUCTIVE: Disconnect a container from a Docker network (optionally forcing disconnect)."""
+    if not isinstance(network_id, str) or not network_id.strip():
+        raise ValueError("'network_id' must be a non-empty string.")
+    if not isinstance(container_id, str) or not container_id.strip():
+        raise ValueError("'container_id' must be a non-empty string.")
+    body: dict = {"containerId": container_id.strip(), "force": force}
+    if container_name is not None and container_name.strip():
+        body["containerName"] = container_name.strip()
+    client = ctx.request_context.lifespan_context["dockhand"]
+    env_id = await client.resolve_environment_id(environment_id)
+    return await client.post(
+        f"/api/networks/{encode_path(network_id.strip())}/disconnect",
+        json=body,
+        params={"env": env_id},
+    )
+
+
 def register_network_tools(mcp: FastMCP) -> None:
     mcp.add_tool(list_networks)
     mcp.add_tool(get_network)
     mcp.add_tool(inspect_network)
     mcp.add_tool(create_network)
     mcp.add_tool(delete_network)
+    mcp.add_tool(connect_container_to_network)
+    mcp.add_tool(disconnect_container_from_network)
