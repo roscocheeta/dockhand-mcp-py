@@ -38,6 +38,8 @@ _READ_ONLY_EXACT = frozenset({
     "browse_backup_snapshot",
     "diff_backup_snapshots",
     "dump_backup_snapshot_file",
+    "browse_volume",
+    "check_self_update",
 })
 # Tools that remain available in DOCKHAND_READ_ONLY=true mode by enforcing
 # read-only behavior at runtime (e.g. disabling local file writes).
@@ -62,6 +64,12 @@ _DESTRUCTIVE_EXACT = frozenset({
     "rotate_backup_destination_key",
     "batch_delete_backup_snapshots",
     "restore_backup",
+    "disconnect_container_from_network",
+    "batch_update_containers",
+    "update_environment_image_prune_settings",
+    "trigger_environment_image_prune",
+    "clear_scanner_cache",
+    "trigger_self_update",
 })
 
 

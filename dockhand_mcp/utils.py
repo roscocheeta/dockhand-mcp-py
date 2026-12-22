@@ -157,7 +157,7 @@ _ENV_LINE_RE = re.compile(
     r"^(\s*(?:-\s*)?(?:export\s+)?)([\"']?)([A-Za-z_][A-Za-z0-9_]*)(\s*=\s*)(.*)$"
 )
 _YAML_KV_LINE_RE = re.compile(
-    r"^(\s+)([\"']?)([A-Za-z_][A-Za-z0-9_]*)\2(\s*:\s*)(\S.*)$"
+    r"^(\s*)([\"']?)([A-Za-z_][A-Za-z0-9_]*)\2(\s*:\s*)(\S.*)$"
 )
 _YAML_FLOW_KV_RE = re.compile(
     r"([\"']?)([A-Za-z_][A-Za-z0-9_]*)\1([ \t]*:[ \t]*)(?:\"(?:\\.|[^\"\\])*\"|'(?:''|[^'])*'|[^\s,}\]\"'][^,}\]]*)"
@@ -180,6 +180,14 @@ def _redact_flow_mappings(body: str) -> str:
         lambda m: _YAML_FLOW_KV_RE.sub(_replace_kv, m.group(0)),
         body,
     )
+
+
+def truncate_utf8_bytes(text: str, max_bytes: int) -> tuple[str, bool]:
+    """Truncate text to at most max_bytes UTF-8 bytes without leaving an incomplete character."""
+    encoded = text.encode("utf-8")
+    if len(encoded) <= max_bytes:
+        return text, False
+    return encoded[:max_bytes].decode("utf-8", errors="ignore"), True
 
 
 def redact_env_text(raw_text: str | None) -> str | None:

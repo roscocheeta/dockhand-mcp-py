@@ -415,6 +415,75 @@ async def export_vulnerabilities(
     }
 
 
+async def get_scanner_settings(
+    environment_id: int | None = None,
+    ctx: Context = None,
+    check_updates: bool = False,
+    settings_only: bool = True,
+) -> dict:
+    """Get vulnerability scanner settings (Grype/Trivy) for an environment. Defaults settings_only=True for compact output."""
+    environment_id, ctx = _clean_env_ctx(environment_id, ctx)
+    client = ctx.request_context.lifespan_context["dockhand"]
+    params: dict[str, Any] = {
+        "env": await client.resolve_environment_id(environment_id),
+        "settingsOnly": "true" if settings_only else "false",
+    }
+    if check_updates:
+        params["checkUpdates"] = "true"
+    return await client.get("/api/settings/scanner", params=params)
+
+
+async def update_scanner_settings(
+    ctx: Context = None,
+    environment_id: int | None = None,
+    scanner: str | None = None,
+    grype_args: str | None = None,
+    trivy_args: str | None = None,
+    grype_image: str | None = None,
+    trivy_image: str | None = None,
+) -> dict:
+    """Save vulnerability scanner settings (Grype/Trivy) for an environment."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    env_id = await client.resolve_environment_id(environment_id)
+    body: dict[str, Any] = {"envId": env_id}
+    for api_key, val in (
+        ("scanner", scanner),
+        ("grypeArgs", grype_args),
+        ("trivyArgs", trivy_args),
+        ("grypeImage", grype_image),
+        ("trivyImage", trivy_image),
+    ):
+        if val is not None:
+            body[api_key] = val
+    if len(body) == 1:
+        raise ValueError("At least one scanner setting must be provided.")
+    return await client.post("/api/settings/scanner", json=body)
+
+
+async def reset_scanner(
+    environment_id: int | None = None,
+    ctx: Context = None,
+    scanner: str | None = None,
+    remove_images: bool = False,
+) -> dict:
+    """⚠️ DESTRUCTIVE: Clean up vulnerability scanner DB volumes and optionally remove scanner images."""
+    environment_id, ctx = _clean_env_ctx(environment_id, ctx)
+    client = ctx.request_context.lifespan_context["dockhand"]
+    params: dict[str, Any] = {
+        "env": await client.resolve_environment_id(environment_id),
+        "removeImages": "true" if remove_images else "false",
+    }
+    if scanner is not None and scanner.strip():
+        params["scanner"] = scanner.strip().lower()
+    return await client.delete("/api/settings/scanner", params=params)
+
+
+async def clear_scanner_cache(ctx: Context = None) -> dict:
+    """⚠️ DESTRUCTIVE: Clear vulnerability scanner caches across local and remote environments."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.delete("/api/settings/scanner/cache")
+
+
 def register_security_tools(mcp: FastMCP) -> None:
     mcp.add_tool(list_vulnerabilities)
     mcp.add_tool(get_vulnerability_count)
@@ -422,3 +491,7 @@ def register_security_tools(mcp: FastMCP) -> None:
     mcp.add_tool(list_image_scans)
     mcp.add_tool(scan_image)
     mcp.add_tool(export_vulnerabilities)
+    mcp.add_tool(get_scanner_settings)
+    mcp.add_tool(update_scanner_settings)
+    mcp.add_tool(reset_scanner)
+    mcp.add_tool(clear_scanner_cache)

@@ -312,6 +312,222 @@ async def trigger_environment_build_cache_prune(
     resolved_id = await client.resolve_environment_id(environment_id)
     return await client.put(f"/api/environments/{encode_path(str(resolved_id))}/build-cache-prune")
 
+async def get_environment_image_prune_settings(
+    environment_id: int | None = None,
+    ctx: Context = None,
+) -> dict:
+    """Get the automatic Docker image-prune schedule settings for an environment."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    resolved_id = await client.resolve_environment_id(environment_id)
+    return await client.get(f"/api/environments/{encode_path(str(resolved_id))}/image-prune")
+
+
+async def update_environment_image_prune_settings(
+    environment_id: int | None = None,
+    ctx: Context = None,
+    enabled: bool | None = None,
+    cron_expression: str | None = None,
+    prune_mode: str | None = None,
+) -> dict:
+    """⚠️ DESTRUCTIVE: Save the automatic Docker image-prune schedule for an environment (merges partial updates)."""
+    updates: dict = {}
+    if enabled is not None:
+        updates["enabled"] = enabled
+    if cron_expression is not None:
+        updates["cronExpression"] = cron_expression
+    if prune_mode is not None:
+        mode = prune_mode.strip().lower()
+        if mode not in _VALID_BUILD_CACHE_PRUNE_MODES:
+            raise ValueError(
+                f"Invalid prune_mode {prune_mode!r}; expected one of {sorted(_VALID_BUILD_CACHE_PRUNE_MODES)}."
+            )
+        updates["pruneMode"] = mode
+    client = ctx.request_context.lifespan_context["dockhand"]
+    resolved_id = await client.resolve_environment_id(environment_id)
+    path = f"/api/environments/{encode_path(str(resolved_id))}/image-prune"
+    existing_resp = await client.get(path)
+    existing = existing_resp.get("settings", {}) if isinstance(existing_resp, dict) else {}
+    body = {k: v for k, v in existing.items() if k in ("enabled", "cronExpression", "pruneMode")}
+    body.update(updates)
+    return await client.post(path, json=body)
+
+
+async def trigger_environment_image_prune(
+    environment_id: int | None = None,
+    ctx: Context = None,
+) -> dict:
+    """⚠️ DESTRUCTIVE: Immediately run an image prune for an environment using its saved schedule settings."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    resolved_id = await client.resolve_environment_id(environment_id)
+    return await client.put(f"/api/environments/{encode_path(str(resolved_id))}/image-prune")
+
+
+async def get_environment_disk_warning(
+    environment_id: int | None = None,
+    ctx: Context = None,
+) -> dict:
+    """Get the disk-space warning thresholds for an environment."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    resolved_id = await client.resolve_environment_id(environment_id)
+    return await client.get(f"/api/environments/{encode_path(str(resolved_id))}/disk-warning")
+
+
+async def update_environment_disk_warning(
+    environment_id: int | None = None,
+    ctx: Context = None,
+    enabled: bool | None = None,
+    mode: str | None = None,
+    threshold: StrictInt | None = None,
+    threshold_gb: StrictInt | None = None,
+) -> dict:
+    """Save the disk-space warning thresholds for an environment."""
+    body: dict = {}
+    if enabled is not None:
+        body["enabled"] = enabled
+    if mode is not None and mode.strip():
+        body["mode"] = mode.strip().lower()
+    if threshold is not None:
+        if isinstance(threshold, bool) or threshold < 1 or threshold > 100:
+            raise ValueError(f"Invalid 'threshold' value {threshold!r}: must be between 1 and 100.")
+        body["threshold"] = threshold
+    if threshold_gb is not None:
+        if isinstance(threshold_gb, bool) or threshold_gb < 1:
+            raise ValueError(f"Invalid 'threshold_gb' value {threshold_gb!r}: must be >= 1.")
+        body["thresholdGb"] = threshold_gb
+    if not body:
+        raise ValueError("At least one disk warning field must be provided.")
+    client = ctx.request_context.lifespan_context["dockhand"]
+    resolved_id = await client.resolve_environment_id(environment_id)
+    return await client.post(
+        f"/api/environments/{encode_path(str(resolved_id))}/disk-warning",
+        json=body,
+    )
+
+
+async def get_environment_timezone(
+    environment_id: int | None = None,
+    ctx: Context = None,
+) -> dict:
+    """Get the IANA timezone used for scheduling on an environment."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    resolved_id = await client.resolve_environment_id(environment_id)
+    return await client.get(f"/api/environments/{encode_path(str(resolved_id))}/timezone")
+
+
+async def update_environment_timezone(
+    timezone: str,
+    ctx: Context = None,
+    environment_id: int | None = None,
+) -> dict:
+    """Set the IANA timezone for an environment (e.g. 'Australia/Brisbane', 'UTC') and refresh its schedules."""
+    if not isinstance(timezone, str) or not timezone.strip():
+        raise ValueError("'timezone' must be a non-empty IANA timezone string.")
+    client = ctx.request_context.lifespan_context["dockhand"]
+    resolved_id = await client.resolve_environment_id(environment_id)
+    return await client.post(
+        f"/api/environments/{encode_path(str(resolved_id))}/timezone",
+        json={"timezone": timezone.strip()},
+    )
+
+
+async def get_environment_remote_stacks_dir(
+    environment_id: int | None = None,
+    ctx: Context = None,
+) -> dict:
+    """Get the per-environment remote stacks directory used to stage stack files onto a direct daemon."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    resolved_id = await client.resolve_environment_id(environment_id)
+    return await client.get(f"/api/environments/{encode_path(str(resolved_id))}/remote-stacks-dir")
+
+
+async def update_environment_remote_stacks_dir(
+    remote_stacks_dir: str,
+    ctx: Context = None,
+    environment_id: int | None = None,
+) -> dict:
+    """Set (or clear with '') the per-environment remote stacks directory for a direct daemon."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    resolved_id = await client.resolve_environment_id(environment_id)
+    return await client.post(
+        f"/api/environments/{encode_path(str(resolved_id))}/remote-stacks-dir",
+        json={"remoteStacksDir": remote_stacks_dir.strip()},
+    )
+
+
+async def list_environment_notifications(
+    environment_id: int | None = None,
+    ctx: Context = None,
+) -> list | dict:
+    """List notification channels attached to an environment (secrets redacted)."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    resolved_id = await client.resolve_environment_id(environment_id)
+    data = await client.get(f"/api/environments/{encode_path(str(resolved_id))}/notifications")
+    return redact_sensitive_dict(data)
+
+
+async def attach_environment_notification(
+    notification_id: StrictInt,
+    ctx: Context = None,
+    environment_id: int | None = None,
+    enabled: bool = True,
+    event_types: list[str] | None = None,
+) -> dict:
+    """Attach a notification channel to an environment."""
+    if isinstance(notification_id, bool) or not isinstance(notification_id, int) or notification_id < 1:
+        raise ValueError(f"Invalid 'notification_id' value {notification_id!r}: must be a positive integer.")
+    body: dict = {"notificationId": notification_id, "enabled": enabled}
+    if event_types is not None:
+        body["eventTypes"] = event_types
+    client = ctx.request_context.lifespan_context["dockhand"]
+    resolved_id = await client.resolve_environment_id(environment_id)
+    res = await client.post(
+        f"/api/environments/{encode_path(str(resolved_id))}/notifications",
+        json=body,
+    )
+    return redact_sensitive_dict(res)
+
+
+async def update_environment_notification(
+    notification_id: StrictInt,
+    ctx: Context = None,
+    environment_id: int | None = None,
+    enabled: bool | None = None,
+    event_types: list[str] | None = None,
+) -> dict:
+    """Update an environment's notification-channel link (enabled state and/or event types)."""
+    if isinstance(notification_id, bool) or not isinstance(notification_id, int) or notification_id < 1:
+        raise ValueError(f"Invalid 'notification_id' value {notification_id!r}: must be a positive integer.")
+    body: dict = {}
+    if enabled is not None:
+        body["enabled"] = enabled
+    if event_types is not None:
+        body["eventTypes"] = event_types
+    if not body:
+        raise ValueError("Provide 'enabled' and/or 'event_types' to update.")
+    client = ctx.request_context.lifespan_context["dockhand"]
+    resolved_id = await client.resolve_environment_id(environment_id)
+    res = await client.put(
+        f"/api/environments/{encode_path(str(resolved_id))}/notifications/{encode_path(str(notification_id))}",
+        json=body,
+    )
+    return redact_sensitive_dict(res)
+
+
+async def delete_environment_notification(
+    notification_id: StrictInt,
+    ctx: Context = None,
+    environment_id: int | None = None,
+) -> dict:
+    """⚠️ DESTRUCTIVE: Remove a notification-channel link from an environment."""
+    if isinstance(notification_id, bool) or not isinstance(notification_id, int) or notification_id < 1:
+        raise ValueError(f"Invalid 'notification_id' value {notification_id!r}: must be a positive integer.")
+    client = ctx.request_context.lifespan_context["dockhand"]
+    resolved_id = await client.resolve_environment_id(environment_id)
+    return await client.delete(
+        f"/api/environments/{encode_path(str(resolved_id))}/notifications/{encode_path(str(notification_id))}"
+    )
+
+
 def register_environment_tools(mcp: FastMCP) -> None:
     mcp.add_tool(list_environments)
     mcp.add_tool(get_environment)
@@ -327,3 +543,16 @@ def register_environment_tools(mcp: FastMCP) -> None:
     mcp.add_tool(get_environment_build_cache_prune_settings)
     mcp.add_tool(update_environment_build_cache_prune_settings)
     mcp.add_tool(trigger_environment_build_cache_prune)
+    mcp.add_tool(get_environment_image_prune_settings)
+    mcp.add_tool(update_environment_image_prune_settings)
+    mcp.add_tool(trigger_environment_image_prune)
+    mcp.add_tool(get_environment_disk_warning)
+    mcp.add_tool(update_environment_disk_warning)
+    mcp.add_tool(get_environment_timezone)
+    mcp.add_tool(update_environment_timezone)
+    mcp.add_tool(get_environment_remote_stacks_dir)
+    mcp.add_tool(update_environment_remote_stacks_dir)
+    mcp.add_tool(list_environment_notifications)
+    mcp.add_tool(attach_environment_notification)
+    mcp.add_tool(update_environment_notification)
+    mcp.add_tool(delete_environment_notification)
