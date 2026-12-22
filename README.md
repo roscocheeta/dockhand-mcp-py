@@ -120,13 +120,13 @@ In your extension's MCP settings configuration (`mcp_settings.json`):
 
 ---
 
-## Available Tools (187 Tools)
+## Available Tools (188 Tools)
 
 ### Containers & Scheduled Actions
 - **Inspection & State**: `list_containers` (supports `status="running"`, `search="*pattern*"` wildcard filters, and `limit`/`offset` pagination), `get_container` (with `compact=True`), `inspect_container`, `get_container_stats`, `get_container_top`, `get_container_compose`.
 - **Logs & Execution**: `get_container_logs` (supports `tail`, `timestamps=True`, `since="1h"`), `run_container_exec` (accepts shell strings or argument arrays), `exec_container`.
 - **File System Operations**: `list_container_files`, `get_container_file_content` (with truncation), `write_container_file_content`, `upload_container_file` (base64 encoded), `create_container_path`, `chown_container_file`, `delete_container_file`, `rename_container_file`.
-- **Lifecycle & Updates**: `start_container`, `stop_container`, `restart_container`, `pause_container`, `unpause_container`, `create_container`, `update_container`, `update_container_runtime` (in-place CPU, memory, PIDs, blkio, and restart policy updates without recreation), `rename_container`, `delete_container`, `check_container_updates`, `get_pending_container_updates` (supports `compact=True` token optimization; held update release notes surfaced during cooldown).
+- **Lifecycle & Updates**: `start_container`, `stop_container`, `restart_container`, `pause_container`, `unpause_container`, `create_container`, `update_container` (supports setting/clearing primary network static IPs `network_ipv4_address`/`network_ipv6_address` in Dockhand v1.0.62+), `update_container_runtime` (in-place CPU, memory, PIDs, blkio, and restart policy updates without recreation), `rename_container`, `delete_container`, `check_container_updates`, `get_pending_container_updates` (supports `compact=True` token optimization; held update release notes surfaced during cooldown).
 - **Scheduled Actions**: `get_container_scheduled_actions`, `set_container_scheduled_actions` (daily start/stop or cron).
 
 ### Stacks (Docker Compose)
@@ -135,7 +135,7 @@ In your extension's MCP settings configuration (`mcp_settings.json`):
 - **Environment Management**: `get_stack_env`, `get_stack_env_raw`, `update_stack_env`, `update_stack_env_raw`, `remove_stack_env_vars`, `check_stack_env_collisions`, `validate_stack_env`, `get_stack_delete_preview`.
 
 ### Git Stacks & GitOps
-- **Git Stacks**: `list_git_stacks` (supports `search="*pattern*"` and `limit`/`offset` pagination), `get_git_stack`, `deploy_git_stack` (supports `respect_pull_policy`, `pull_base`, `no_cache`), `sync_git_stack` (with `deploy=True`), `sync_and_deploy_git_stack`, `create_git_stack`, `update_git_stack`, `delete_git_stack`, `convert_git_stack_to_local` (convert Git stack back to local management). *All stack tools accept human names (e.g. `"radarr"`).*
+- **Git Stacks**: `list_git_stacks` (supports `search="*pattern*"` and `limit`/`offset` pagination), `get_git_stack`, `review_git_stack` (pre-deploy git diff vs deployed commit with automatic secret redaction and bounded file payloads in Dockhand v1.0.62+), `deploy_git_stack` (supports `respect_pull_policy`, `pull_base`, `no_cache`), `sync_git_stack` (with `deploy=True`), `sync_and_deploy_git_stack`, `create_git_stack`, `update_git_stack`, `delete_git_stack`, `convert_git_stack_to_local` (convert Git stack back to local management). *All stack tools accept human names (e.g. `"radarr"`).*
 - **Git Repositories & Credentials**: `list_git_repositories`, `create_git_repository`, `update_git_repository`, `delete_git_repository`, `sync_git_repository`, `test_git_repository`, `trigger_git_webhook`, `list_git_credentials`, `create_git_credential`, `update_git_credential`, `delete_git_credential`.
 
 ### Environments & System
@@ -150,7 +150,7 @@ In your extension's MCP settings configuration (`mcp_settings.json`):
 ### Security, Users & Preferences
 - **Security & Scans**: `list_vulnerabilities` (supports server-side filtering, `limit`/`offset` pagination, and multi-environment `environment_ids` in Dockhand v1.0.61+), `get_vulnerability_count` (supports `group_by` `'container'`, `'image'`, or `'stack'` in Dockhand v1.0.59+, and multi-environment `environment_ids` without `group_by` in v1.0.61+), `scan_all_vulnerabilities` (supports multi-environment `environment_ids` in v1.0.61+), `export_vulnerabilities` (hybrid CSV/JSON export: bounded inline by default with `max_bytes=32768`, or zero-token streaming to disk inside `DOCKHAND_EXPORT_DIR` when `save_to_file=True`), `list_image_scans`, `scan_image` (Grype or Trivy).
 - **Users, Tokens & Passkeys**: `list_users`, `get_user`, `create_user`, `update_user`, `delete_user`, `list_tokens`, `create_token`, `delete_token`, `list_passkeys`, `delete_passkey`, `list_oidc_providers`, `list_ldap_providers`, `test_oidc_provider`, `test_ldap_provider`.
-- **Registries & Secret Providers**: `list_registries`, `get_registry`, `create_registry`, `update_registry`, `delete_registry`, `test_registry`, `list_secret_providers`, `get_secret_provider`, `create_secret_provider`, `update_secret_provider`, `delete_secret_provider` (Psono, SOPS age key).
+- **Registries & Secret Providers**: `list_registries`, `get_registry`, `create_registry`, `update_registry`, `delete_registry`, `test_registry`, `list_secret_providers`, `get_secret_provider`, `create_secret_provider`, `update_secret_provider`, `delete_secret_provider` (Psono, SOPS age key, Vaultwarden `bwv://` in Dockhand v1.0.62+).
 - **Batch & Preferences**: `execute_batch_operation`, `get_minimum_release_age`, `set_minimum_release_age`, `get_pinned_digest_report`, `set_pinned_digest_report`, `get_language_preference`, `set_language_preference` (supports `en`, `de`, `es-ES`, `fr-FR`, `fr-CA`, `it`, `nl`, `pl`, `bg`, `ru`, `uk`, `tr`, `pt-BR`, `ko`, `ja`, `zh-CN`, etc.), `get_preferences`, `set_preferences`, `get_theme_settings`, `update_theme_settings`, `get_sidebar_preferences`, `set_grid_preferences`, `get_environment_order`, `set_environment_order`, `reset_environment_order`, `get_tag_order`, `set_tag_order`, `reset_tag_order`, `list_tags`, `create_tag`, `update_tag`, `delete_tag`, `get_stack_tags`, `set_stack_tags`.
 
 ---

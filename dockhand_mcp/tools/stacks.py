@@ -210,10 +210,15 @@ async def get_stack_env_raw(name: str, ctx: Context = None, environment_id: int 
         f"/api/stacks/{encode_path(name)}/env/raw", 
         params={"env": await client.resolve_environment_id(environment_id)}
     )
-    if isinstance(data, dict) and isinstance(data.get("content"), str):
-        data = dict(data)
-        data["content"] = redact_env_text(data["content"])
-        return data
+    if isinstance(data, dict):
+        redacted = dict(data)
+        changed = False
+        for key in ("content", "additionalContent"):
+            if isinstance(redacted.get(key), str):
+                redacted[key] = redact_env_text(redacted[key])
+                changed = True
+        if changed:
+            return redacted
     if isinstance(data, str):
         return redact_env_text(data)
     return data

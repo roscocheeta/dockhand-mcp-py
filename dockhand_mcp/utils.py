@@ -155,11 +155,29 @@ _ENV_LINE_RE = re.compile(
     r"^(\s*(?:-\s*)?(?:export\s+)?)([\"']?)([A-Za-z_][A-Za-z0-9_]*)(\s*=\s*)(.*)$"
 )
 _YAML_KV_LINE_RE = re.compile(
-    r"^(\s+)([A-Za-z_][A-Za-z0-9_]*)(\s*:\s*)(\S.*)$"
+    r"^(\s+)([\"']?)([A-Za-z_][A-Za-z0-9_]*)\2(\s*:\s*)(\S.*)$"
+)
+_YAML_FLOW_KV_RE = re.compile(
+    r"([\"']?)([A-Za-z_][A-Za-z0-9_]*)\1([ \t]*:[ \t]*)(?:\"(?:\\.|[^\"\\])*\"|'(?:''|[^'])*'|[^\s,}\]\"'][^,}\]]*)"
 )
 
 
 _YAML_BLOCK_SCALAR_RE = re.compile(r"^[|>][+-]?\d*$")
+
+
+def _redact_flow_mappings(body: str) -> str:
+    """Redact secret key/value pairs inside inline YAML flow mappings ({...})."""
+    def _replace_kv(match: re.Match[str]) -> str:
+        quote, key, sep = match.group(1), match.group(2), match.group(3)
+        if is_secret_key(key):
+            return f"{quote}{key}{quote}{sep}***REDACTED***"
+        return match.group(0)
+
+    return re.sub(
+        r"\{[^{}]*\}",
+        lambda m: _YAML_FLOW_KV_RE.sub(_replace_kv, m.group(0)),
+        body,
+    )
 
 
 def redact_env_text(raw_text: str | None) -> str | None:
@@ -206,15 +224,21 @@ def redact_env_text(raw_text: str | None) -> str | None:
 
         m_yaml = _YAML_KV_LINE_RE.match(body)
         if m_yaml:
-            indent, key, sep, val = m_yaml.groups()
+            indent, quote, key, sep, val = m_yaml.groups()
             if is_secret_key(key):
                 if _YAML_BLOCK_SCALAR_RE.match(val.strip()):
                     block_secret_indent = len(indent)
                     out_lines.append(line)
                     continue
                 if not val.startswith(("{", "[")):
-                    out_lines.append(f"{indent}{key}{sep}***REDACTED***{ending}")
+                    out_lines.append(f"{indent}{quote}{key}{quote}{sep}***REDACTED***{ending}")
                     continue
+
+        if "{" in body and "}" in body:
+            redacted_flow = _redact_flow_mappings(body)
+            if redacted_flow != body:
+                out_lines.append(f"{redacted_flow}{ending}")
+                continue
 
         out_lines.append(line)
 
