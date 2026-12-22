@@ -5,7 +5,10 @@ Miscellaneous and Tier 3 Dockhand tools.
 import re
 from typing import Any
 from mcp.server.fastmcp import FastMCP, Context
-from dockhand_mcp.utils import encode_path, redact_sensitive_dict, validate_http_url
+from pydantic import StrictInt
+from dockhand_mcp.utils import encode_path, redact_env_text, redact_sensitive_dict, truncate_utf8_bytes, validate_http_url
+
+_MAX_EXECUTION_LOG_BYTES = 65_536
 
 
 
@@ -330,12 +333,213 @@ async def set_pinned_digest_report(enabled: bool, ctx: Context = None) -> dict:
     client = ctx.request_context.lifespan_context["dockhand"]
     return await client.post("/api/settings/pinned-digest-report", json={"enabled": enabled})
 
+async def run_schedule(
+    schedule_type: str,
+    schedule_id: StrictInt,
+    ctx: Context = None,
+) -> dict:
+    """Manually trigger a single run of a schedule outside its cron by type and ID."""
+    if not isinstance(schedule_type, str) or not schedule_type.strip():
+        raise ValueError("'schedule_type' must be a non-empty string.")
+    if isinstance(schedule_id, bool) or not isinstance(schedule_id, int) or schedule_id < 1:
+        raise ValueError(f"Invalid 'schedule_id' value {schedule_id!r}: must be a positive integer.")
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.post(
+        f"/api/schedules/{encode_path(schedule_type.strip())}/{encode_path(str(schedule_id))}/run"
+    )
+
+
+async def toggle_schedule(
+    schedule_type: str,
+    schedule_id: StrictInt,
+    ctx: Context = None,
+) -> dict:
+    """Toggle a schedule's enabled/disabled state by type and ID."""
+    if not isinstance(schedule_type, str) or not schedule_type.strip():
+        raise ValueError("'schedule_type' must be a non-empty string.")
+    if isinstance(schedule_id, bool) or not isinstance(schedule_id, int) or schedule_id < 1:
+        raise ValueError(f"Invalid 'schedule_id' value {schedule_id!r}: must be a positive integer.")
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.post(
+        f"/api/schedules/{encode_path(schedule_type.strip())}/{encode_path(str(schedule_id))}/toggle"
+    )
+
+
+async def toggle_system_schedule(schedule_id: str, ctx: Context = None) -> dict:
+    """Toggle one of the built-in system cleanup jobs (schedule/event/scanner cleanup) on or off."""
+    if not isinstance(schedule_id, str) or not schedule_id.strip():
+        raise ValueError("'schedule_id' must be a non-empty string.")
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.post(f"/api/schedules/system/{encode_path(schedule_id.strip())}/toggle")
+
+
+async def delete_schedule(
+    schedule_type: str,
+    schedule_id: StrictInt,
+    ctx: Context = None,
+) -> dict:
+    """⚠️ DESTRUCTIVE: Delete (or disable, for policy-driven types) a schedule by type and ID."""
+    if not isinstance(schedule_type, str) or not schedule_type.strip():
+        raise ValueError("'schedule_type' must be a non-empty string.")
+    if isinstance(schedule_id, bool) or not isinstance(schedule_id, int) or schedule_id < 1:
+        raise ValueError(f"Invalid 'schedule_id' value {schedule_id!r}: must be a positive integer.")
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.delete(
+        f"/api/schedules/{encode_path(schedule_type.strip())}/{encode_path(str(schedule_id))}"
+    )
+
+
+async def list_schedule_executions(
+    ctx: Context = None,
+    schedule_type: str | None = None,
+    schedule_id: StrictInt | None = None,
+    environment_id: StrictInt | None = None,
+    status: str | None = None,
+    triggered_by: str | None = None,
+    from_date: str | None = None,
+    to_date: str | None = None,
+    limit: StrictInt = 25,
+    offset: StrictInt = 0,
+) -> dict:
+    """List schedule execution history with server-side filtering and pagination (default limit 25)."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        raise ValueError(f"Invalid 'limit' value {limit!r}: must be a positive integer.")
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        raise ValueError(f"Invalid 'offset' value {offset!r}: must be a non-negative integer.")
+    params: dict[str, Any] = {"limit": limit, "offset": offset}
+    if schedule_id is not None:
+        params["scheduleId"] = schedule_id
+    if environment_id is not None:
+        params["environmentId"] = environment_id
+    for api_key, val in (
+        ("scheduleType", schedule_type),
+        ("status", status),
+        ("triggeredBy", triggered_by),
+        ("fromDate", from_date),
+        ("toDate", to_date),
+    ):
+        if val is not None and val.strip():
+            params[api_key] = val.strip()
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.get("/api/schedules/executions", params=params)
+
+
+async def get_schedule_execution(
+    execution_id: StrictInt,
+    ctx: Context = None,
+    max_log_bytes: StrictInt = 16384,
+) -> dict:
+    """Get a single schedule execution including its logs (secrets redacted and truncated to max_log_bytes)."""
+    if isinstance(execution_id, bool) or not isinstance(execution_id, int) or execution_id < 1:
+        raise ValueError(f"Invalid 'execution_id' value {execution_id!r}: must be a positive integer.")
+    if (
+        isinstance(max_log_bytes, bool)
+        or not isinstance(max_log_bytes, int)
+        or max_log_bytes < 1
+        or max_log_bytes > _MAX_EXECUTION_LOG_BYTES
+    ):
+        raise ValueError(
+            f"Invalid 'max_log_bytes' value {max_log_bytes!r}: must be an integer between 1 and {_MAX_EXECUTION_LOG_BYTES}."
+        )
+    client = ctx.request_context.lifespan_context["dockhand"]
+    data = await client.get(f"/api/schedules/executions/{encode_path(str(execution_id))}")
+    if isinstance(data, dict):
+        data = dict(data)
+        for key in ("logs", "output", "error"):
+            val = data.get(key)
+            if isinstance(val, str):
+                cleaned = redact_env_text(val) or ""
+                cleaned, was_truncated = truncate_utf8_bytes(cleaned, max_log_bytes)
+                if was_truncated:
+                    cleaned = cleaned + f"\n... [TRUNCATED AT {max_log_bytes} BYTES]"
+                    data["truncated"] = True
+                data[key] = cleaned
+    return data
+
+
+async def delete_schedule_execution(execution_id: StrictInt, ctx: Context = None) -> dict:
+    """⚠️ DESTRUCTIVE: Delete a single schedule execution record."""
+    if isinstance(execution_id, bool) or not isinstance(execution_id, int) or execution_id < 1:
+        raise ValueError(f"Invalid 'execution_id' value {execution_id!r}: must be a positive integer.")
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.delete(f"/api/schedules/executions/{encode_path(str(execution_id))}")
+
+
+async def get_schedule_settings(ctx: Context = None) -> dict:
+    """Get the schedules-page display preference (hideSystemJobs)."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.get("/api/schedules/settings")
+
+
+async def update_schedule_settings(hide_system_jobs: bool, ctx: Context = None) -> dict:
+    """Update the schedules-page display preference (hideSystemJobs) for the current user."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.put("/api/schedules/settings", json={"hideSystemJobs": hide_system_jobs})
+
+
+async def get_general_settings(ctx: Context = None) -> dict:
+    """Get global (instance-wide) Dockhand general settings (sensitive fields redacted)."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    data = await client.get("/api/settings/general")
+    return redact_sensitive_dict(data)
+
+
+async def update_general_settings(settings: dict[str, Any], ctx: Context = None) -> dict:
+    """Update global Dockhand general settings (only supplied keys are written)."""
+    if not isinstance(settings, dict) or not settings:
+        raise ValueError("'settings' must be a non-empty dictionary of general settings to update.")
+    client = ctx.request_context.lifespan_context["dockhand"]
+    res = await client.post("/api/settings/general", json=settings)
+    return redact_sensitive_dict(res)
+
+
+async def get_semver_settings(ctx: Context = None) -> dict:
+    """Get the global newer-version-tag (semver) detection configuration."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.get("/api/settings/semver")
+
+
+async def update_semver_settings(
+    ctx: Context = None,
+    enabled: bool | None = None,
+    max_bump: str | None = None,
+    match_flavor: bool | None = None,
+    include_prerelease: bool | None = None,
+    reject_older_images: bool | None = None,
+) -> dict:
+    """Update the global newer-version-tag (semver) detection configuration."""
+    body: dict[str, Any] = {}
+    if enabled is not None:
+        body["enabled"] = enabled
+    if max_bump is not None and max_bump.strip():
+        body["maxBump"] = max_bump.strip().lower()
+    if match_flavor is not None:
+        body["matchFlavor"] = match_flavor
+    if include_prerelease is not None:
+        body["includePrerelease"] = include_prerelease
+    if reject_older_images is not None:
+        body["rejectOlderImages"] = reject_older_images
+    if not body:
+        raise ValueError("At least one semver setting must be provided.")
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.post("/api/settings/semver", json=body)
+
+
 def register_misc_tools(mcp: FastMCP) -> None:
     mcp.add_tool(list_notifications)
     mcp.add_tool(get_notification)
     mcp.add_tool(create_notification)
     mcp.add_tool(list_schedules)
     mcp.add_tool(create_schedule)
+    mcp.add_tool(run_schedule)
+    mcp.add_tool(toggle_schedule)
+    mcp.add_tool(toggle_system_schedule)
+    mcp.add_tool(delete_schedule)
+    mcp.add_tool(list_schedule_executions)
+    mcp.add_tool(get_schedule_execution)
+    mcp.add_tool(delete_schedule_execution)
+    mcp.add_tool(get_schedule_settings)
+    mcp.add_tool(update_schedule_settings)
     mcp.add_tool(list_templates)
     mcp.add_tool(list_labels)
     mcp.add_tool(get_preferences)
@@ -366,4 +570,8 @@ def register_misc_tools(mcp: FastMCP) -> None:
     mcp.add_tool(set_language_preference)
     mcp.add_tool(get_pinned_digest_report)
     mcp.add_tool(set_pinned_digest_report)
+    mcp.add_tool(get_general_settings)
+    mcp.add_tool(update_general_settings)
+    mcp.add_tool(get_semver_settings)
+    mcp.add_tool(update_semver_settings)
 

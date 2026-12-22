@@ -6,6 +6,7 @@ import fnmatch
 import json
 from typing import Any
 from mcp.server.fastmcp import FastMCP, Context
+from pydantic import StrictInt
 from dockhand_mcp.utils import (
     encode_path,
     truncate_id,
@@ -823,12 +824,61 @@ async def set_container_scheduled_actions(
         params={"env": await client.resolve_environment_id(environment_id)},
     )
 
+async def get_container_sizes(
+    environment_id: int | None = None,
+    ctx: Context = None,
+    limit: StrictInt | None = None,
+    offset: StrictInt = 0,
+) -> list | dict:
+    """List containers in an environment with writable-layer and root-filesystem sizes (sorted largest first)."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    env_id = await client.resolve_environment_id(environment_id)
+    data = await client.get("/api/containers/sizes", params={"env": env_id})
+    if isinstance(data, list):
+        ordered = sorted(
+            data,
+            key=lambda c: int(c.get("sizeRootFs") or c.get("SizeRootFs") or c.get("sizeRw") or c.get("SizeRw") or 0)
+            if isinstance(c, dict)
+            else 0,
+            reverse=True,
+        )
+        return paginate_items(ordered, limit=limit, offset=offset)
+    return data
+
+
+async def batch_update_containers(
+    container_ids: list[str],
+    ctx: Context = None,
+    environment_id: int | None = None,
+    vulnerability_criteria: str | None = None,
+) -> dict:
+    """⚠️ DESTRUCTIVE: Recreate multiple containers with their latest images (SSE stream), optionally gating on vulnerability criteria."""
+    if not isinstance(container_ids, list) or not container_ids:
+        raise ValueError("'container_ids' must be a non-empty list of container IDs or names.")
+    cleaned_ids: list[str] = []
+    for cid in container_ids:
+        if not isinstance(cid, str) or not cid.strip():
+            raise ValueError("Each entry in 'container_ids' must be a non-empty string.")
+        cleaned_ids.append(cid.strip())
+    body: dict[str, Any] = {"containerIds": cleaned_ids}
+    if vulnerability_criteria is not None and vulnerability_criteria.strip():
+        body["vulnerabilityCriteria"] = vulnerability_criteria.strip()
+    client = ctx.request_context.lifespan_context["dockhand"]
+    env_id = await client.resolve_environment_id(environment_id)
+    return await client.post_sse(
+        "/api/containers/batch-update-stream",
+        json=body,
+        params={"env": env_id},
+    )
+
+
 def register_container_tools(mcp: FastMCP) -> None:
     mcp.add_tool(list_containers)
     mcp.add_tool(get_container)
     mcp.add_tool(inspect_container)
     mcp.add_tool(get_container_logs)
     mcp.add_tool(get_container_stats)
+    mcp.add_tool(get_container_sizes)
     mcp.add_tool(get_container_top)
     mcp.add_tool(list_container_files)
     mcp.add_tool(get_container_file_content)
@@ -848,6 +898,7 @@ def register_container_tools(mcp: FastMCP) -> None:
     mcp.add_tool(create_container)
     mcp.add_tool(update_container)
     mcp.add_tool(update_container_runtime)
+    mcp.add_tool(batch_update_containers)
     mcp.add_tool(exec_container)
     mcp.add_tool(run_container_exec)
     mcp.add_tool(get_container_compose)
