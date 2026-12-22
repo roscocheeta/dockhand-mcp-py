@@ -362,8 +362,13 @@ async def update_container(
     network_mode: str | None = None,
     repull_image: bool | None = None,
     start_after_update: bool | None = None,
+    network_ipv4_address: str | None = None,
+    network_ipv6_address: str | None = None,
 ) -> dict:
-    """Update a container (Note: Dockhand will recreate it)."""
+    """Update a container (Note: Dockhand will recreate it).
+
+    Pass '' (empty string) for network_ipv4_address or network_ipv6_address to clear a static IP on the primary network (Dockhand v1.0.62+).
+    """
     environment_id, container_id, ctx = _normalize_container_args(environment_id, container_id, ctx)
     client = ctx.request_context.lifespan_context["dockhand"]
     body: dict[str, Any] = {}
@@ -383,6 +388,12 @@ async def update_container(
         body["repullImage"] = repull_image
     if start_after_update is not None:
         body["startAfterUpdate"] = start_after_update
+    if network_ipv4_address is not None:
+        cleaned_v4 = network_ipv4_address.strip()
+        body["networkIpv4Address"] = cleaned_v4 or None
+    if network_ipv6_address is not None:
+        cleaned_v6 = network_ipv6_address.strip()
+        body["networkIpv6Address"] = cleaned_v6 or None
         
     return await client.post(
         f"/api/containers/{encode_path(container_id)}/update", 

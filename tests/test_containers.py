@@ -896,3 +896,39 @@ async def test_containers_remaining_edge_branches(mock_client, mock_ctx):
 
         res_list = await get_pending_container_updates(environment_id=1, ctx=mock_ctx, compact=True)
         assert "releaseNotes" not in res_list[0]
+
+
+@pytest.mark.asyncio
+async def test_update_container_static_ips_v1_0_62(mock_client, mock_ctx):
+    import json
+    from dockhand_mcp.tools.containers import update_container
+
+    with respx.mock:
+        route = respx.post("http://dockhand.test/api/containers/c1/update?env=1").mock(
+            return_value=Response(200, json={"success": True, "id": "c1-new"})
+        )
+
+        res = await update_container(
+            environment_id=1,
+            container_id="c1",
+            ctx=mock_ctx,
+            network_ipv4_address=" 172.20.0.10 ",
+            network_ipv6_address=" fd00::10 ",
+        )
+        assert res["success"] is True
+        body = json.loads(route.calls.last.request.content)
+        assert body["networkIpv4Address"] == "172.20.0.10"
+        assert body["networkIpv6Address"] == "fd00::10"
+
+        # Empty strings clear static IPs via null
+        await update_container(
+            environment_id=1,
+            container_id="c1",
+            ctx=mock_ctx,
+            network_ipv4_address="",
+            network_ipv6_address="  ",
+        )
+        cleared = json.loads(route.calls.last.request.content)
+        assert cleared["networkIpv4Address"] is None
+        assert cleared["networkIpv6Address"] is None
+

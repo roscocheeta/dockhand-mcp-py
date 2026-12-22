@@ -32,6 +32,7 @@ _READ_ONLY_EXACT = frozenset({
     "health_check",
     "check_stack_env_collisions",
     "validate_stack_env",
+    "review_git_stack",
 })
 # Tools that remain available in DOCKHAND_READ_ONLY=true mode by enforcing
 # read-only behavior at runtime (e.g. disabling local file writes).

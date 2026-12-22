@@ -312,7 +312,7 @@ class TestSecurityHardening:
         mcp = FastMCP("test-schema")
         register_all_tools(mcp, read_only=False, disabled_tools=frozenset())
         tools = mcp._tool_manager._tools
-        assert len(tools) == 187
+        assert len(tools) == 188
 
         bad_required = [
             name for name, tool in tools.items()
@@ -339,3 +339,26 @@ class TestSecurityHardening:
             )
             out = await logs_tool.fn(**validated.model_dump(), ctx=mock_ctx)
             assert out == "ok\n"
+
+    def test_vaultwarden_secret_provider_config_redaction(self):
+        from dockhand_mcp.utils import redact_sensitive_dict
+
+        provider = {
+            "id": 9,
+            "name": "Homelab Vaultwarden",
+            "type": "vaultwarden",
+            "config": {
+                "serverUrl": "https://vault.local",
+                "email": "ops@example.com",
+                "masterPassword": "super-secret-master-pw",
+                "clientId": "user.1234",
+                "clientSecret": "super-secret-client-key",
+            },
+        }
+        redacted = redact_sensitive_dict(provider)
+        assert redacted["config"]["serverUrl"] == "https://vault.local"
+        assert redacted["config"]["email"] == "ops@example.com"
+        assert redacted["config"]["clientId"] == "user.1234"
+        assert redacted["config"]["masterPassword"] == "***REDACTED***"
+        assert redacted["config"]["clientSecret"] == "***REDACTED***"
+

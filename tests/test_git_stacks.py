@@ -478,3 +478,129 @@ async def test_git_stacks_edge_branches(mock_client):
         # Non-list API fallback
         res_non_list = await list_git_stacks(ctx=mock_ctx)
         assert res_non_list == {"unexpected": True}
+
+
+@pytest.mark.asyncio
+async def test_review_git_stack_v1_0_62(mock_client):
+    from dockhand_mcp.tools.git_stacks import review_git_stack, _sanitize_review_result
+    from dockhand_mcp.tools import get_tool_annotations
+
+    ann = get_tool_annotations("review_git_stack")
+    assert ann.readOnlyHint is True
+    assert ann.destructiveHint is False
+
+    assert _sanitize_review_result("raw") == "raw"
+
+    mock_ctx = MockContext(mock_client)
+    review_payload = {
+        "state": "changes",
+        "branch": "main",
+        "deployedCommit": "aaaa1111",
+        "availableCommit": "bbbb2222",
+        "hostFiles": [{"path": "compose.yml", "hostPath": "compose.yml", "size": 20}],
+        "commits": [{"shortSha": "bbbb222", "subject": "bump image"}],
+        "files": [
+            "raw-file-entry",
+            {
+                "path": "staging.env",
+                "status": "modified",
+                "binary": False,
+                "oldContent": "DB_PASSWORD=old_secret\nAPP_MODE=dev\n",
+                "newContent": "DB_PASSWORD=new_secret\nAPP_MODE=prod\n" + ("X" * 200),
+            },
+            {
+                "path": "compose.yml",
+                "status": "modified",
+                "binary": False,
+                "oldContent": 'services:\n  app:\n    environment: {DB_PASSWORD: old_flow, APP_MODE: dev}\n    "API_TOKEN": old_quoted\n',
+                "newContent": 'services:\n  app:\n    environment: {DB_PASSWORD: new_flow, "API_KEY": "new_key", APP_MODE: prod}\n    \'API_TOKEN\': new_quoted\n',
+            },
+            {
+                "path": "logo.png",
+                "status": "modified",
+                "binary": True,
+                "oldContent": None,
+                "newContent": None,
+            },
+        ],
+    }
+
+    with respx.mock:
+        respx.get("http://dockhand.test/api/git/stacks").mock(
+            return_value=Response(200, json=[{"id": 15, "stackName": "radarr"}])
+        )
+        route = respx.get("http://dockhand.test/api/git/stacks/15/review").mock(
+            return_value=Response(200, json=review_payload)
+        )
+
+        # Resolve by human name, redact secrets, truncate long content
+        res = await review_git_stack("radarr", ctx=mock_ctx, max_file_bytes=200)
+        assert route.called
+        assert res["state"] == "changes"
+        env_file = res["files"][1]
+        assert "old_secret" not in env_file["oldContent"]
+        assert "new_secret" not in env_file["newContent"]
+        assert "***REDACTED***" in env_file["oldContent"]
+        assert "***REDACTED***" in env_file["newContent"]
+        assert env_file["newContentTruncated"] is True
+        assert "[TRUNCATED AT 200 CHARS]" in env_file["newContent"]
+
+        # Flow mappings and quoted YAML keys are redacted while non-secret values remain
+        compose_file = res["files"][2]
+        for secret in ("old_flow", "new_flow", "new_key", "old_quoted", "new_quoted"):
+            assert secret not in compose_file["oldContent"]
+            assert secret not in compose_file["newContent"]
+        assert "APP_MODE: dev" in compose_file["oldContent"]
+        assert "APP_MODE: prod" in compose_file["newContent"]
+
+        # Compact mode omits file contents and replaces hostFiles with hostFilesCount
+        compact = await review_git_stack(15, ctx=mock_ctx, include_content=False)
+        assert "hostFiles" not in compact
+        assert compact["hostFilesCount"] == 1
+        assert "oldContent" not in compact["files"][1]
+        assert "newContent" not in compact["files"][1]
+
+    with pytest.raises(ValueError, match="Invalid 'max_file_bytes'"):
+        await review_git_stack(15, ctx=mock_ctx, max_file_bytes=0)
+    with pytest.raises(ValueError, match="Invalid 'max_file_bytes'"):
+        await review_git_stack(15, ctx=mock_ctx, max_file_bytes=100_000)
+
+
+@pytest.mark.asyncio
+async def test_review_git_stack_fastmcp_dispatch_and_strict_int(mock_client):
+    from contextlib import asynccontextmanager
+    from mcp.server.fastmcp import FastMCP
+    from mcp.shared.memory import create_connected_server_and_client_session
+    from dockhand_mcp.tools import register_all_tools
+
+    @asynccontextmanager
+    async def _lifespan(_server):
+        yield {"dockhand": mock_client}
+
+    mcp = FastMCP("test-review-strict", lifespan=_lifespan)
+    register_all_tools(mcp, read_only=False)
+
+    with respx.mock(assert_all_called=False) as router:
+        route = router.get("http://dockhand.test/api/git/stacks/15/review").respond(
+            200,
+            json={"state": "up-to-date", "branch": "main"},
+        )
+        async with create_connected_server_and_client_session(mcp._mcp_server) as session:
+            # Boolean rejected by StrictInt validation before any HTTP request
+            bad = await session.call_tool(
+                "review_git_stack",
+                {"stack_id": 15, "max_file_bytes": True},
+            )
+            assert bad.isError is True
+            assert "max_file_bytes" in bad.content[0].text
+            assert not route.called
+
+            # Valid integer dispatches to the review route
+            ok = await session.call_tool(
+                "review_git_stack",
+                {"stack_id": 15, "max_file_bytes": 200},
+            )
+            assert ok.isError is False
+            assert route.called
+            assert "up-to-date" in ok.content[0].text
+
