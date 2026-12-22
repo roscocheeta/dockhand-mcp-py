@@ -54,7 +54,7 @@ async def test_real_stdio_subprocess_full_lifecycle_and_utf8():
 
                 tools_resp = await session.list_tools()
                 tool_names = {t.name for t in tools_resp.tools}
-                assert len(tool_names) == 263
+                assert len(tool_names) == 298
                 assert "prune_build_cache" in tool_names
                 assert "get_environment_build_cache_prune_settings" in tool_names
                 assert "export_vulnerabilities" in tool_names
@@ -65,6 +65,8 @@ async def test_real_stdio_subprocess_full_lifecycle_and_utf8():
                 assert "get_system_disk_usage" in tool_names
                 assert "list_schedule_executions" in tool_names
                 assert "check_self_update" in tool_names
+                assert "list_roles" in tool_names
+                assert "search_registry" in tool_names
 
                 # 1. health_check triggers real cookie login
                 hc = await session.call_tool("health_check", {})
@@ -218,6 +220,13 @@ async def test_real_stdio_subprocess_full_lifecycle_and_utf8():
                 assert bu.isError is False
                 assert json.loads(bu.content[0].text)["success"] is True
 
+                # 18. Tier 2 E2E: MFA setup redacts secret, otpauthUrl, qrCode, recoveryCodes over real wire
+                mfa = await session.call_tool("manage_user_mfa", {"user_id": 1, "action": "setup"})
+                assert mfa.isError is False
+                mfa_text = mfa.content[0].text
+                for leak in ("JBSWY3DPEHPK3PXP_LEAK", "otpauth://", "base64,LEAK", "LEAK_DATAURL", "rec-1", "bk-1"):
+                    assert leak not in mfa_text
+
 
 @pytest.mark.asyncio
 async def test_real_stdio_subprocess_export_vulnerabilities_to_file(tmp_path):
@@ -290,6 +299,16 @@ async def test_real_stdio_subprocess_read_only_and_disabled_tools():
                 assert "batch_update_containers" not in names
                 assert "clear_scanner_cache" not in names
                 assert "disconnect_container_from_network" not in names
+                # Tier 2 read-only vs destructive isolation
+                assert "list_roles" in names
+                assert "search_registry" in names
+                assert "get_hawser_status" in names
+                assert "get_exposure_status" in names
+                assert "manage_user_mfa" not in names
+                assert "disable_user_mfa" not in names
+                assert "delete_registry_image" not in names
+                assert "delete_role" not in names
+                assert "delete_hawser_token" not in names
 
 
 def test_real_stdio_subprocess_missing_url_exits_cleanly_with_empty_stdout():

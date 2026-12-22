@@ -40,6 +40,7 @@ _READ_ONLY_EXACT = frozenset({
     "dump_backup_snapshot_file",
     "browse_volume",
     "check_self_update",
+    "search_registry",
 })
 # Tools that remain available in DOCKHAND_READ_ONLY=true mode by enforcing
 # read-only behavior at runtime (e.g. disabling local file writes).
@@ -70,6 +71,8 @@ _DESTRUCTIVE_EXACT = frozenset({
     "trigger_environment_image_prune",
     "clear_scanner_cache",
     "trigger_self_update",
+    "manage_user_mfa",
+    "disable_user_mfa",
 })
 
 

@@ -163,12 +163,33 @@ async def get_self_update_progress(
     return data
 
 
+async def get_dependencies(ctx: Context = None) -> list | dict:
+    """Return the list of Dockhand's dependencies and external tool images (grype, trivy)."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.get("/api/dependencies")
+
+
+async def get_exposure_status(ctx: Context = None) -> dict:
+    """Check whether Dockhand is exposed beyond localhost with authentication disabled and Docker socket writable."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.get("/api/exposure-status")
+
+
+async def dismiss_exposure_warning(ctx: Context = None) -> dict:
+    """Dismiss the unsecured-exposure warning on the Dockhand instance."""
+    client = ctx.request_context.lifespan_context["dockhand"]
+    return await client.post("/api/exposure-status")
+
+
 def register_system_tools(mcp: FastMCP) -> None:
     mcp.add_tool(get_server_info)
     mcp.add_tool(get_host_info)
     mcp.add_tool(health_check)
     mcp.add_tool(get_changelog)
     mcp.add_tool(get_system_disk_usage)
+    mcp.add_tool(get_dependencies)
+    mcp.add_tool(get_exposure_status)
+    mcp.add_tool(dismiss_exposure_warning)
     mcp.add_tool(check_self_update)
     mcp.add_tool(trigger_self_update)
     mcp.add_tool(get_self_update_progress)
