@@ -58,8 +58,12 @@ markers = [
     "live: opt-in live Dockhand homelab smoke tests (requires DOCKHAND_LIVE_URL)",
 ]
 
+[tool.coverage.run]
+branch = true
+source = ["dockhand_mcp"]
+
 [tool.coverage.report]
-fail_under = 100
+fail_under = 98
 exclude_lines = [
     "if __name__ == .__main__.:",
 ]

@@ -1,5 +1,5 @@
 {
-  "dockhand_version": "v1.0.60",
+  "dockhand_version": "v1.0.62",
   "endpoints": {
     "health": {
       "method": "GET",
@@ -7,7 +7,7 @@
       "content_type": "application/json",
       "response": {
         "status": "ok",
-        "version": "1.0.60"
+        "timestamp": "2026-12-23T00:00:00.000Z"
       }
     },
     "system": {
@@ -15,8 +15,11 @@
       "path": "/api/system",
       "content_type": "application/json",
       "response": {
-        "version": "1.0.60",
-        "dockerVersion": "27.3.1"
+        "version": "1.0.62",
+        "docker": {
+          "version": "27.3.1",
+          "apiVersion": "1.47"
+        }
       }
     },
     "environments": {
