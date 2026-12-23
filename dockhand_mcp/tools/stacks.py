@@ -398,7 +398,7 @@ async def remove_stack_env_vars(
     client = ctx.request_context.lifespan_context["dockhand"]
     env_id = await client.resolve_environment_id(environment_id)
     path = f"/api/stacks/{encode_path(name)}/env"
-    existing = await client.get(path, params={"env": env_id})
+    existing = await client.get(path, params={"env": env_id}, redact=False)
     variables = existing.get("variables", []) if isinstance(existing, dict) else []
     remove_set = set(keys)
     filtered = [

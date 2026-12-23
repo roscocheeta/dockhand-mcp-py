@@ -692,8 +692,7 @@ async def dump_backup_snapshot_file(
         max_bytes=max_bytes,
     )
     text = raw.decode("utf-8", errors="replace")
-    if is_sensitive_file_path(cleaned_path):
-        text = redact_file_content(text, cleaned_path)
+    text = redact_file_content(text, cleaned_path)
 
     result: dict[str, Any] = {
         "path": cleaned_path,

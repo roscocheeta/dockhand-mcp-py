@@ -195,8 +195,7 @@ async def get_volume_file_content(
         max_bytes=stream_cap,
     )
     content_str = extract_streamed_text(raw, headers, stream_truncated)
-    if is_sensitive_file_path(cleaned_path):
-        content_str = redact_file_content(content_str, cleaned_path)
+    content_str = redact_file_content(content_str, cleaned_path)
     content_str, utf8_truncated = truncate_utf8_bytes(content_str, max_bytes)
     truncated = stream_truncated or utf8_truncated
     result: dict[str, Any] = {
