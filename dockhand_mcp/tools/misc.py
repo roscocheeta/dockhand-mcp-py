@@ -46,11 +46,10 @@ async def list_templates(ctx: Context = None) -> list:
     client = ctx.request_context.lifespan_context["dockhand"]
     return await client.get("/api/templates")
 
-async def list_labels(environment_id: int | None = None, ctx: Context = None) -> list:
-    """List all unique container labels in the environment."""
+async def list_labels(environment_id: int | None = None, ctx: Context = None) -> list | dict:
+    """List all unique environment labels with usage counts and custom colors."""
     client = ctx.request_context.lifespan_context["dockhand"]
-    env_id = await client.resolve_environment_id(environment_id)
-    return await client.get("/api/labels", params={"env": env_id})
+    return await client.get("/api/labels")
 
 async def get_preferences(ctx: Context = None) -> dict:
     """Get user preferences."""

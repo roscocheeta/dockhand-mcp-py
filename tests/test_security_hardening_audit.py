@@ -302,13 +302,13 @@ async def test_tool_hardening_containers_envs_stacks_git_audit_security(mock_ctx
         assert "tlsKey" not in envs["environments"][0]
 
         # H3: get_stack_deploy_log redacts secrets in dict & bare string
-        respx.get("http://dockhand.test/api/stacks/app/deploys/1/log?env=1").mock(
+        respx.get("http://dockhand.test/api/stacks/app/deploys/1/log").mock(
             return_value=Response(200, json={"log": "API_TOKEN=deploy_secret\nstatus=ok"})
         )
         dlog = await get_stack_deploy_log("app", 1, ctx=mock_ctx, environment_id=1)
         assert "deploy_secret" not in dlog["log"] and "***REDACTED***" in dlog["log"]
 
-        respx.get("http://dockhand.test/api/stacks/app/deploys/2/log?env=1").mock(
+        respx.get("http://dockhand.test/api/stacks/app/deploys/2/log").mock(
             return_value=Response(200, text="DB_PASSWORD=raw_deploy_secret\nline2")
         )
         slog = await get_stack_deploy_log("app", 2, ctx=mock_ctx, environment_id=1)

@@ -70,6 +70,17 @@ jobs:
             echo "$DIFF_DELIM"
           } >> "$GITHUB_OUTPUT"
 
+          MANIFEST_DIFF="_Unavailable._"
+          if [ -f "scripts/generate_dockhand_manifest.py" ] && [ -f "tests/fixtures/dockhand/upstream_manifest.json" ]; then
+            MANIFEST_DIFF=$(python3 scripts/generate_dockhand_manifest.py --tag "$LATEST_RELEASE" --diff tests/fixtures/dockhand/upstream_manifest.json 2>&1 || echo "_Manifest diff failed._")
+          fi
+          MD_DELIM="MDIFF_$(openssl rand -hex 8)"
+          {
+            echo "manifest_diff<<$MD_DELIM"
+            printf '%s\n' "$MANIFEST_DIFF"
+            echo "$MD_DELIM"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Check if Issue already exists
         id: check_issue
         env:
@@ -88,14 +99,23 @@ jobs:
           PREV_TAG: ${{ steps.fetch_release.outputs.prev_tag }}
           BODY: ${{ steps.fetch_release.outputs.body }}
           API_DIFF: ${{ steps.fetch_release.outputs.api_diff }}
+          MANIFEST_DIFF: ${{ steps.fetch_release.outputs.manifest_diff }}
         run: |
           ISSUE_BODY=$(cat <<EOF
           A new version of Dockhand (**${TAG}**) has been released upstream.
 
-          We should review the changelog and API route diff below to see if any changes need to be reflected in the MCP server.
+          We should review the changelog and API route/manifest diff below to see if any changes need to be reflected in the MCP server.
+
+          ### Upstream Contract Manifest Diff
+          ${MANIFEST_DIFF}
 
           ### Changed Upstream API Routes (\`${PREV_TAG}...${TAG}\`)
           ${API_DIFF}
+
+          ### Refresh Checklist
+          - [ ] Regenerate manifest: \`python scripts/generate_dockhand_manifest.py --tag ${TAG} --output tests/fixtures/dockhand/upstream_manifest.json\`
+          - [ ] Run contract suite: \`uv run --no-sync pytest tests/test_upstream_contract.py\`
+          - [ ] (Optional, read-only) Run live smoke suite: \`DOCKHAND_LIVE_URL=... DOCKHAND_LIVE_TOKEN=... uv run --no-sync pytest -m live tests/test_live_smoke.py\`
 
           ### Release Notes
           ${BODY}

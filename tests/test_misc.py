@@ -316,7 +316,7 @@ async def test_remaining_misc_tools(mock_client):
         respx.get("http://dockhand.test/api/templates").mock(
             return_value=Response(200, json=[{"name": "wordpress"}])
         )
-        respx.get("http://dockhand.test/api/labels?env=1").mock(
+        respx.get("http://dockhand.test/api/labels").mock(
             return_value=Response(200, json=["env=prod"])
         )
         respx.put("http://dockhand.test/api/profile/preferences").mock(
