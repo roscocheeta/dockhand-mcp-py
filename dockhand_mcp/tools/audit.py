@@ -6,7 +6,7 @@ from typing import Any
 
 from mcp.server.fastmcp import Context, FastMCP
 
-from dockhand_mcp.utils import validate_non_negative_int, validate_positive_int
+from dockhand_mcp.utils import get_client, validate_non_negative_int, validate_positive_int
 
 _MAX_AUDIT_LIMIT = 500
 
@@ -24,7 +24,7 @@ def _compact_audit(a: dict) -> dict:
 
 
 async def get_audit_log(
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
     limit: int = 100,
     offset: int = 0,
@@ -34,7 +34,7 @@ async def get_audit_log(
     """Get the audit log of actions performed in Dockhand."""
     limit = validate_positive_int(limit, "limit", max_value=_MAX_AUDIT_LIMIT)
     offset = validate_non_negative_int(offset, "offset")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     params: dict[str, Any] = {"limit": limit, "offset": offset}
     if environment_id is not None:
         params["environmentId"] = environment_id
@@ -51,9 +51,9 @@ async def get_audit_log(
         return logs
     return logs
 
-async def get_audit_users(ctx: Context = None) -> list:
+async def get_audit_users(ctx: Context | None = None) -> list:
     """Get a list of users who have generated audit events."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.get("/api/audit/users")
 
 def register_audit_tools(mcp: FastMCP) -> None:

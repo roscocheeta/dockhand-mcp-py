@@ -10,6 +10,7 @@ from pydantic import StrictInt
 
 from dockhand_mcp.utils import (
     encode_path,
+    get_client,
     redact_env_text,
     redact_sensitive_dict,
     truncate_utf8_bytes,
@@ -22,68 +23,68 @@ _MAX_SCHEDULE_EXECUTIONS_LIMIT = 500
 
 
 
-async def list_notifications(ctx: Context = None) -> list:
+async def list_notifications(ctx: Context | None = None) -> list:
     """List configured notifications/webhooks."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.get("/api/notifications")
     return redact_sensitive_dict(data)
 
-async def create_notification(name: str, webhook_url: str, ctx: Context = None) -> dict:
+async def create_notification(name: str, webhook_url: str, ctx: Context | None = None) -> dict:
     """Create a new Apprise notification webhook."""
     webhook_url = validate_http_url(webhook_url, label="webhook_url")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.post(
         "/api/notifications",
         json={"type": "apprise", "name": name, "config": {"urls": [webhook_url]}},
     )
     return redact_sensitive_dict(data)
 
-async def list_schedules(ctx: Context = None) -> list:
+async def list_schedules(ctx: Context | None = None) -> list:
     """List configured automation schedules."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.get("/api/schedules")
 
-async def list_templates(ctx: Context = None) -> list:
+async def list_templates(ctx: Context | None = None) -> list:
     """List available App Templates."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.get("/api/templates")
 
-async def list_labels(environment_id: int | None = None, ctx: Context = None) -> list | dict:
+async def list_labels(environment_id: int | None = None, ctx: Context | None = None) -> list | dict:
     """List all unique environment labels with usage counts and custom colors."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.get("/api/labels")
 
-async def get_preferences(ctx: Context = None) -> dict:
+async def get_preferences(ctx: Context | None = None) -> dict:
     """Get user preferences."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.get("/api/profile/preferences")
 
-async def set_preferences(preferences: dict, ctx: Context = None) -> dict:
+async def set_preferences(preferences: dict, ctx: Context | None = None) -> dict:
     """Set user preferences."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.put("/api/profile/preferences", json=preferences)
 
-async def list_secret_providers(ctx: Context = None) -> list:
+async def list_secret_providers(ctx: Context | None = None) -> list:
     """List configured external secret providers (e.g. HashiCorp Vault)."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.get("/api/secret-providers")
     return redact_sensitive_dict(data)
 
-async def list_config_sets(ctx: Context = None) -> list:
+async def list_config_sets(ctx: Context | None = None) -> list:
     """List configuration sets (environment variable collections)."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.get("/api/config-sets")
     return redact_sensitive_dict(data)
 
 async def get_auto_update(
     container_id: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
 ) -> dict:
     """Check the auto-update policy for a container."""
     if isinstance(container_id, int):
         environment_id, container_id, ctx = container_id, str(ctx), environment_id
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     return await client.get(
         f"/api/auto-update/{encode_path(container_id)}",
@@ -93,13 +94,13 @@ async def get_auto_update(
 async def set_auto_update(
     container_id: str,
     enabled: bool,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
 ) -> dict:
     """Set the auto-update policy for a container."""
     if isinstance(container_id, int):
         environment_id, container_id, enabled, ctx = container_id, str(enabled), bool(ctx), environment_id
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     return await client.post(
         f"/api/auto-update/{encode_path(container_id)}",
@@ -107,21 +108,21 @@ async def set_auto_update(
         params={"env": env_id},
     )
 
-async def get_notification(notification_id: int, ctx: Context = None) -> dict:
+async def get_notification(notification_id: int, ctx: Context | None = None) -> dict:
     """Get details of a specific notification."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.get(f"/api/notifications/{encode_path(str(notification_id))}")
     return redact_sensitive_dict(data)
 
-async def get_secret_provider(provider_id: int, ctx: Context = None) -> dict:
+async def get_secret_provider(provider_id: int, ctx: Context | None = None) -> dict:
     """Get details of a specific secret provider."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.get(f"/api/secret-providers/{encode_path(str(provider_id))}")
     return redact_sensitive_dict(data)
 
-async def get_theme_settings(ctx: Context = None) -> dict:
+async def get_theme_settings(ctx: Context | None = None) -> dict:
     """Get UI theme settings (lightTheme / darkTheme) from user profile preferences."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     prefs = await client.get("/api/profile/preferences")
     if isinstance(prefs, dict):
         return {k: prefs[k] for k in ("lightTheme", "darkTheme") if k in prefs} or prefs
@@ -130,7 +131,7 @@ async def get_theme_settings(ctx: Context = None) -> dict:
 async def update_theme_settings(
     light_theme: str | None = None,
     dark_theme: str | None = None,
-    ctx: Context = None,
+    ctx: Context | None = None,
 ) -> dict:
     """Update UI theme settings (lightTheme and/or darkTheme) via /api/profile/preferences."""
     body: dict[str, str] = {}
@@ -140,77 +141,77 @@ async def update_theme_settings(
         body["darkTheme"] = dark_theme
     if not body:
         raise ValueError("Provide at least one of 'light_theme' or 'dark_theme'.")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.put("/api/profile/preferences", json=body)
 
-async def get_sidebar_preferences(ctx: Context = None) -> dict:
+async def get_sidebar_preferences(ctx: Context | None = None) -> dict:
     """Get sidebar preferences."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.get("/api/preferences/sidebar")
 
-async def set_grid_preferences(grid_id: str, columns: list[dict], ctx: Context = None) -> dict:
+async def set_grid_preferences(grid_id: str, columns: list[dict], ctx: Context | None = None) -> dict:
     """Set UI grid column preferences via POST /api/preferences/grid."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post("/api/preferences/grid", json={"gridId": grid_id, "columns": columns})
 
-async def get_environment_order(ctx: Context = None) -> list[int]:
+async def get_environment_order(ctx: Context | None = None) -> list[int]:
     """Retrieve the saved environment order (most preferred first)."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.get('/api/preferences/environment-order')
     return data.get('order', [])
 
-async def set_environment_order(order: list[int], ctx: Context = None) -> list[int]:
+async def set_environment_order(order: list[int], ctx: Context | None = None) -> list[int]:
     """Save the environment order (array of environment ids)."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.post('/api/preferences/environment-order', json={'order': order})
     return data.get('order', [])
 
-async def reset_environment_order(ctx: Context = None) -> list[int]:
+async def reset_environment_order(ctx: Context | None = None) -> list[int]:
     """Reset the environment order back to the default."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.delete('/api/preferences/environment-order')
     return data.get('order', [])
 
-async def get_tag_order(ctx: Context = None) -> list[int]:
+async def get_tag_order(ctx: Context | None = None) -> list[int]:
     """Retrieve the saved tag order (most preferred first)."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.get('/api/preferences/tag-order')
     return data.get('order', [])
 
-async def set_tag_order(order: list[int], ctx: Context = None) -> list[int]:
+async def set_tag_order(order: list[int], ctx: Context | None = None) -> list[int]:
     """Save the tag order (array of tag ids)."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.post('/api/preferences/tag-order', json={'order': order})
     return data.get('order', [])
 
-async def reset_tag_order(ctx: Context = None) -> list[int]:
+async def reset_tag_order(ctx: Context | None = None) -> list[int]:
     """Reset the tag order back to the default."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.delete('/api/preferences/tag-order')
     return data.get('order', [])
 
-async def get_minimum_release_age(ctx: Context = None) -> dict:
+async def get_minimum_release_age(ctx: Context | None = None) -> dict:
     """Get the global minimum image age in hours before automatic updates apply."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.get("/api/settings/minimum-release-age")
 
-async def set_minimum_release_age(hours: int, ctx: Context = None) -> dict:
+async def set_minimum_release_age(hours: int, ctx: Context | None = None) -> dict:
     """Set the global minimum image age in hours (0 to 720) before automatic updates apply."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post("/api/settings/minimum-release-age", json={"hours": hours})
 
-async def create_secret_provider(name: str, type: str, config: dict, ctx: Context = None) -> dict:
+async def create_secret_provider(name: str, type: str, config: dict, ctx: Context | None = None) -> dict:
     """Create a secret provider (e.g. Vault, Infisical, Doppler, 1Password Connect, Psono, SOPS).
 
     SECURITY WARNING: The config parameter may contain sensitive credentials in plain text.
     """
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.post("/api/secret-providers", json={"name": name, "type": type, "config": config})
     return redact_sensitive_dict(data)
 
 async def update_secret_provider(
     provider_id: int,
-    ctx: Context = None,
+    ctx: Context | None = None,
     name: str | None = None,
     type: str | None = None,
     config: dict | None = None,
@@ -219,7 +220,7 @@ async def update_secret_provider(
 
     SECURITY WARNING: The config parameter may contain sensitive credentials in plain text.
     """
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     body: dict = {}
     if name is not None:
         body["name"] = name
@@ -230,16 +231,16 @@ async def update_secret_provider(
     data = await client.put(f"/api/secret-providers/{encode_path(str(provider_id))}", json=body)
     return redact_sensitive_dict(data)
 
-async def delete_secret_provider(provider_id: int, ctx: Context = None) -> dict:
+async def delete_secret_provider(provider_id: int, ctx: Context | None = None) -> dict:
     """Delete a secret provider."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.delete(f"/api/secret-providers/{encode_path(str(provider_id))}")
 
 async def execute_batch_operation(
     operation: str,
     entity_type: str,
     items: list[str | dict[str, Any]],
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
     force: bool = False,
     remove_volumes: bool = False,
@@ -266,7 +267,7 @@ async def execute_batch_operation(
         force: Force removal for containers, images, or networks (default False).
         remove_volumes: Remove associated volumes when removing containers/stacks (default False).
     """
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     params = {"env": env_id}
 
@@ -290,14 +291,14 @@ async def execute_batch_operation(
     }
     return await client.post_sse("/api/batch", json=body, params=params)
 
-async def get_language_preference(ctx: Context = None) -> dict:
+async def get_language_preference(ctx: Context | None = None) -> dict:
     """Get the interface language preference stored on the server (returns {'language': str | None})."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.get("/api/preferences/language")
 
 VALID_LOCALE_RE = re.compile(r"^[a-zA-Z]{2}(?:-[a-zA-Z0-9]{2,4})?$")
 
-async def set_language_preference(ctx: Context = None, language: str | None = None) -> dict:
+async def set_language_preference(ctx: Context | None = None, language: str | None = None) -> dict:
     """Set the interface language preference on the server (locale code, or None to follow browser).
 
     Supported locales include:
@@ -312,9 +313,9 @@ async def set_language_preference(ctx: Context = None, language: str | None = No
         language: Locale code (e.g. 'es-ES', 'ru', 'en', 'fr-FR') or None to follow browser.
     """
     if isinstance(ctx, str) or (ctx is not None and not hasattr(ctx, "request_context")):
-        language, ctx = ctx, language
+        language, ctx = ctx, language  # type: ignore[assignment]
     elif hasattr(language, "request_context"):
-        ctx, language = language, None
+        ctx, language = language, None  # type: ignore[assignment]
 
     if language is not None:
         clean_lang = language.strip()
@@ -325,30 +326,30 @@ async def set_language_preference(ctx: Context = None, language: str | None = No
             )
         language = clean_lang
 
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.put("/api/preferences/language", json={"language": language})
 
-async def get_pinned_digest_report(ctx: Context = None) -> dict:
+async def get_pinned_digest_report(ctx: Context | None = None) -> dict:
     """Get whether moved digests on pinned images are reported globally (returns {'enabled': bool})."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.get("/api/settings/pinned-digest-report")
 
-async def set_pinned_digest_report(enabled: bool, ctx: Context = None) -> dict:
+async def set_pinned_digest_report(enabled: bool, ctx: Context | None = None) -> dict:
     """Set whether moved digests on pinned images are reported globally."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post("/api/settings/pinned-digest-report", json={"enabled": enabled})
 
 async def run_schedule(
     schedule_type: str,
     schedule_id: StrictInt,
-    ctx: Context = None,
+    ctx: Context | None = None,
 ) -> dict:
     """Manually trigger a single run of a schedule outside its cron by type and ID."""
     if not isinstance(schedule_type, str) or not schedule_type.strip():
         raise ValueError("'schedule_type' must be a non-empty string.")
     if isinstance(schedule_id, bool) or not isinstance(schedule_id, int) or schedule_id < 1:
         raise ValueError(f"Invalid 'schedule_id' value {schedule_id!r}: must be a positive integer.")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post(
         f"/api/schedules/{encode_path(schedule_type.strip())}/{encode_path(str(schedule_id))}/run"
     )
@@ -357,45 +358,45 @@ async def run_schedule(
 async def toggle_schedule(
     schedule_type: str,
     schedule_id: StrictInt,
-    ctx: Context = None,
+    ctx: Context | None = None,
 ) -> dict:
     """Toggle a schedule's enabled/disabled state by type and ID."""
     if not isinstance(schedule_type, str) or not schedule_type.strip():
         raise ValueError("'schedule_type' must be a non-empty string.")
     if isinstance(schedule_id, bool) or not isinstance(schedule_id, int) or schedule_id < 1:
         raise ValueError(f"Invalid 'schedule_id' value {schedule_id!r}: must be a positive integer.")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post(
         f"/api/schedules/{encode_path(schedule_type.strip())}/{encode_path(str(schedule_id))}/toggle"
     )
 
 
-async def toggle_system_schedule(schedule_id: str, ctx: Context = None) -> dict:
+async def toggle_system_schedule(schedule_id: str, ctx: Context | None = None) -> dict:
     """Toggle one of the built-in system cleanup jobs (schedule/event/scanner cleanup) on or off."""
     if not isinstance(schedule_id, str) or not schedule_id.strip():
         raise ValueError("'schedule_id' must be a non-empty string.")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post(f"/api/schedules/system/{encode_path(schedule_id.strip())}/toggle")
 
 
 async def delete_schedule(
     schedule_type: str,
     schedule_id: StrictInt,
-    ctx: Context = None,
+    ctx: Context | None = None,
 ) -> dict:
     """⚠️ DESTRUCTIVE: Delete (or disable, for policy-driven types) a schedule by type and ID."""
     if not isinstance(schedule_type, str) or not schedule_type.strip():
         raise ValueError("'schedule_type' must be a non-empty string.")
     if isinstance(schedule_id, bool) or not isinstance(schedule_id, int) or schedule_id < 1:
         raise ValueError(f"Invalid 'schedule_id' value {schedule_id!r}: must be a positive integer.")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.delete(
         f"/api/schedules/{encode_path(schedule_type.strip())}/{encode_path(str(schedule_id))}"
     )
 
 
 async def list_schedule_executions(
-    ctx: Context = None,
+    ctx: Context | None = None,
     schedule_type: str | None = None,
     schedule_id: StrictInt | None = None,
     environment_id: StrictInt | None = None,
@@ -424,13 +425,13 @@ async def list_schedule_executions(
     ):
         if val is not None and val.strip():
             params[api_key] = val.strip()
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.get("/api/schedules/executions", params=params)
 
 
 async def get_schedule_execution(
     execution_id: StrictInt,
-    ctx: Context = None,
+    ctx: Context | None = None,
     max_log_bytes: StrictInt = 16384,
 ) -> dict:
     """Get a single schedule execution including its logs (secrets redacted and truncated to max_log_bytes)."""
@@ -445,7 +446,7 @@ async def get_schedule_execution(
         raise ValueError(
             f"Invalid 'max_log_bytes' value {max_log_bytes!r}: must be an integer between 1 and {_MAX_EXECUTION_LOG_BYTES}."
         )
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.get(f"/api/schedules/executions/{encode_path(str(execution_id))}")
     if isinstance(data, dict):
         data = dict(data)
@@ -461,50 +462,50 @@ async def get_schedule_execution(
     return data
 
 
-async def delete_schedule_execution(execution_id: StrictInt, ctx: Context = None) -> dict:
+async def delete_schedule_execution(execution_id: StrictInt, ctx: Context | None = None) -> dict:
     """⚠️ DESTRUCTIVE: Delete a single schedule execution record."""
     if isinstance(execution_id, bool) or not isinstance(execution_id, int) or execution_id < 1:
         raise ValueError(f"Invalid 'execution_id' value {execution_id!r}: must be a positive integer.")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.delete(f"/api/schedules/executions/{encode_path(str(execution_id))}")
 
 
-async def get_schedule_settings(ctx: Context = None) -> dict:
+async def get_schedule_settings(ctx: Context | None = None) -> dict:
     """Get the schedules-page display preference (hideSystemJobs)."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.get("/api/schedules/settings")
 
 
-async def update_schedule_settings(hide_system_jobs: bool, ctx: Context = None) -> dict:
+async def update_schedule_settings(hide_system_jobs: bool, ctx: Context | None = None) -> dict:
     """Update the schedules-page display preference (hideSystemJobs) for the current user."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.put("/api/schedules/settings", json={"hideSystemJobs": hide_system_jobs})
 
 
-async def get_general_settings(ctx: Context = None) -> dict:
+async def get_general_settings(ctx: Context | None = None) -> dict:
     """Get global (instance-wide) Dockhand general settings (sensitive fields redacted)."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.get("/api/settings/general")
     return redact_sensitive_dict(data)
 
 
-async def update_general_settings(settings: dict[str, Any], ctx: Context = None) -> dict:
+async def update_general_settings(settings: dict[str, Any], ctx: Context | None = None) -> dict:
     """Update global Dockhand general settings (only supplied keys are written)."""
     if not isinstance(settings, dict) or not settings:
         raise ValueError("'settings' must be a non-empty dictionary of general settings to update.")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     res = await client.post("/api/settings/general", json=settings)
     return redact_sensitive_dict(res)
 
 
-async def get_semver_settings(ctx: Context = None) -> dict:
+async def get_semver_settings(ctx: Context | None = None) -> dict:
     """Get the global newer-version-tag (semver) detection configuration."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.get("/api/settings/semver")
 
 
 async def update_semver_settings(
-    ctx: Context = None,
+    ctx: Context | None = None,
     enabled: bool | None = None,
     max_bump: str | None = None,
     match_flavor: bool | None = None,
@@ -525,22 +526,22 @@ async def update_semver_settings(
         body["rejectOlderImages"] = reject_older_images
     if not body:
         raise ValueError("At least one semver setting must be provided.")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post("/api/settings/semver", json=body)
 
 
-async def get_config_set(config_set_id: StrictInt, ctx: Context = None) -> dict:
+async def get_config_set(config_set_id: StrictInt, ctx: Context | None = None) -> dict:
     """Fetch a single reusable config set by ID (sensitive fields redacted)."""
     if isinstance(config_set_id, bool) or not isinstance(config_set_id, int) or config_set_id < 1:
         raise ValueError(f"Invalid 'config_set_id' value {config_set_id!r}: must be a positive integer.")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.get(f"/api/config-sets/{encode_path(str(config_set_id))}")
     return redact_sensitive_dict(data)
 
 
 async def update_config_set(
     config_set_id: StrictInt,
-    ctx: Context = None,
+    ctx: Context | None = None,
     name: str | None = None,
     description: str | None = None,
     env_vars: list[dict[str, Any]] | dict[str, Any] | None = None,
@@ -578,36 +579,36 @@ async def update_config_set(
             body[api_key] = val
     if not body:
         raise ValueError("At least one field must be provided to update a config set.")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     res = await client.put(f"/api/config-sets/{encode_path(str(config_set_id))}", json=body)
     return redact_sensitive_dict(res)
 
 
-async def delete_config_set(config_set_id: StrictInt, ctx: Context = None) -> dict:
+async def delete_config_set(config_set_id: StrictInt, ctx: Context | None = None) -> dict:
     """⚠️ DESTRUCTIVE: Delete a reusable config set by ID."""
     if isinstance(config_set_id, bool) or not isinstance(config_set_id, int) or config_set_id < 1:
         raise ValueError(f"Invalid 'config_set_id' value {config_set_id!r}: must be a positive integer.")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.delete(f"/api/config-sets/{encode_path(str(config_set_id))}")
 
 
 async def test_secret_provider(
     provider_id: StrictInt,
-    ctx: Context = None,
+    ctx: Context | None = None,
     config: dict[str, Any] | None = None,
 ) -> dict:
     """Test connectivity for a stored secret provider (optionally against override config fields)."""
     if isinstance(provider_id, bool) or not isinstance(provider_id, int) or provider_id < 1:
         raise ValueError(f"Invalid 'provider_id' value {provider_id!r}: must be a positive integer.")
     body: dict[str, Any] = {"config": config} if config is not None else {}
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     res = await client.post(f"/api/secret-providers/{encode_path(str(provider_id))}/test", json=body)
     return redact_sensitive_dict(res)
 
 
 async def probe_secret_provider(
     provider_id: StrictInt,
-    ctx: Context = None,
+    ctx: Context | None = None,
     selector: str | None = None,
     refs: list[str] | None = None,
     stack: str | None = None,
@@ -616,7 +617,7 @@ async def probe_secret_provider(
     """Live-probe which secret key NAMES exist in a stored secret provider (key names only; secret values never leave Dockhand)."""
     if isinstance(provider_id, bool) or not isinstance(provider_id, int) or provider_id < 1:
         raise ValueError(f"Invalid 'provider_id' value {provider_id!r}: must be a positive integer.")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     body: dict[str, Any] = {}
     if selector is not None and selector.strip():
         body["selector"] = selector.strip()
@@ -631,41 +632,41 @@ async def probe_secret_provider(
     return redact_sensitive_dict(res)
 
 
-async def get_default_secret_provider(ctx: Context = None) -> dict:
+async def get_default_secret_provider(ctx: Context | None = None) -> dict:
     """Get the global default secret provider preselected for new stacks."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     res = await client.get("/api/secret-providers/default")
     return redact_sensitive_dict(res)
 
 
 async def set_default_secret_provider(
     provider_id: StrictInt | None = None,
-    ctx: Context = None,
+    ctx: Context | None = None,
 ) -> dict:
     """Set (or clear with provider_id=None) the global default secret provider."""
     if provider_id is not None and (isinstance(provider_id, bool) or not isinstance(provider_id, int) or provider_id < 1):
         raise ValueError(f"Invalid 'provider_id' value {provider_id!r}: must be a positive integer or None.")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.put("/api/secret-providers/default", json={"providerId": provider_id})
 
 
-async def test_notification(notification_id: StrictInt, ctx: Context = None) -> dict:
+async def test_notification(notification_id: StrictInt, ctx: Context | None = None) -> dict:
     """Send a test notification through a saved notification channel."""
     if isinstance(notification_id, bool) or not isinstance(notification_id, int) or notification_id < 1:
         raise ValueError(f"Invalid 'notification_id' value {notification_id!r}: must be a positive integer.")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post(f"/api/notifications/{encode_path(str(notification_id))}/test")
 
 
-async def list_notification_event_types(ctx: Context = None) -> dict | list:
+async def list_notification_event_types(ctx: Context | None = None) -> dict | list:
     """List all available notification event types grouped by category."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.get("/api/notifications/trigger-test")
 
 
 async def trigger_test_notification(
     event_type: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: StrictInt | None = None,
     payload: dict[str, Any] | None = None,
 ) -> dict:
@@ -683,7 +684,7 @@ async def trigger_test_notification(
     body: dict[str, Any] = {"eventType": cleaned_event, "payload": effective_payload}
     if environment_id is not None:
         body["environmentId"] = environment_id
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post("/api/notifications/trigger-test", json=body)
 
 

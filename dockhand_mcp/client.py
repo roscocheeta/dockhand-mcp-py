@@ -467,7 +467,7 @@ class DockhandClient:
         clean_params = {k: v for k, v in params.items() if v is not None} if params else None
         
         headers = {"Accept": "text/event-stream"}
-        kwargs = {"headers": headers}
+        kwargs: dict[str, Any] = {"headers": headers}
         if json_body is not None:
             kwargs["json"] = json_body
         if clean_params:

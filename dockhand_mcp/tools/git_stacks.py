@@ -9,6 +9,7 @@ from pydantic import StrictInt
 
 from dockhand_mcp.utils import (
     encode_path,
+    get_client,
     paginate_items,
     redact_env_text,
     redact_sensitive_dict,
@@ -59,7 +60,7 @@ def _compact_sync_result(res: dict) -> dict:
 
 
 async def list_git_stacks(
-    ctx: Context = None,
+    ctx: Context | None = None,
     search: str | None = None,
     limit: int | None = None,
     offset: int = 0,
@@ -74,7 +75,7 @@ async def list_git_stacks(
     """
     if hasattr(ctx, "request_context") is False and isinstance(ctx, str):
         search, ctx = ctx, search
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     stacks = await client.get("/api/git/stacks")
     if isinstance(stacks, list):
         ordered = sorted(stacks, key=lambda s: str(s.get("Id") or s.get("id") or ""))
@@ -85,16 +86,16 @@ async def list_git_stacks(
         return paginate_items(items, limit=limit, offset=offset)
     return stacks
 
-async def get_git_stack(stack_id: int | str, ctx: Context = None) -> dict:
+async def get_git_stack(stack_id: int | str, ctx: Context | None = None) -> dict:
     """Get details for a specific Git stack by numeric ID or stack name. Webhook secrets and secret env vars are redacted."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     resolved_id = await client.resolve_git_stack_id(stack_id)
     data = await client.get(f"/api/git/stacks/{encode_path(str(resolved_id))}")
     return redact_sensitive_dict(strip_nulls(data))
 
 async def deploy_git_stack(
     stack_id: int | str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     expected_commit: str | None = None,
 ) -> dict:
     """⚠️ DESTRUCTIVE: Deploy a Git stack by numeric ID or stack name.
@@ -104,7 +105,7 @@ async def deploy_git_stack(
         ctx: FastMCP Context.
         expected_commit: Optional commit SHA guard; deploy fails if remote HEAD changed.
     """
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     resolved_id = await client.resolve_git_stack_id(stack_id)
     body: dict[str, Any] = {}
     if expected_commit is not None:
@@ -117,7 +118,7 @@ async def deploy_git_stack(
 
 async def sync_git_stack(
     stack_id: int | str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     deploy: bool = False,
     expected_commit: str | None = None,
 ) -> dict:
@@ -129,7 +130,7 @@ async def sync_git_stack(
         deploy: If True, automatically deploys the stack after a successful sync.
         expected_commit: Optional commit SHA guard forwarded to deploy when deploy=True.
     """
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     resolved_id = await client.resolve_git_stack_id(stack_id)
     raw_sync = await client.post(f"/api/git/stacks/{encode_path(str(resolved_id))}/sync")
     compact_sync = _compact_sync_result(raw_sync)
@@ -156,7 +157,7 @@ async def sync_git_stack(
 
 async def sync_and_deploy_git_stack(
     stack_id: int | str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     expected_commit: str | None = None,
 ) -> dict:
     """⚠️ DESTRUCTIVE: Atomically sync a Git stack by numeric ID or name with its remote repository and deploy it."""
@@ -170,7 +171,7 @@ async def sync_and_deploy_git_stack(
 async def create_git_stack(
     stack_name: str,
     url: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
     branch: str = "main",
     compose_path: str = "docker-compose.yml",
@@ -206,7 +207,7 @@ async def create_git_stack(
         env_vars: Optional environment variable overrides (list of dicts with 'key', 'value', optional 'isSecret').
     """
     url = validate_repo_url(url)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     body: dict = {
         "stackName": stack_name,
@@ -233,12 +234,12 @@ async def create_git_stack(
     data = await client.post("/api/git/stacks", json=body)
     return redact_sensitive_dict(data)
 
-async def update_git_stack(stack_id: int | str, ctx: Context = None, branch: str | None = None, compose_path: str | None = None, env_vars: list | None = None) -> dict:
+async def update_git_stack(stack_id: int | str, ctx: Context | None = None, branch: str | None = None, compose_path: str | None = None, env_vars: list | None = None) -> dict:
     """
     Update a Git stack by numeric ID or stack name.
     ⚠️ SECURITY WARNING: Passing secret env_vars exposes them in plain text within your chat history.
     """
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     resolved_id = await client.resolve_git_stack_id(stack_id)
     body: dict[str, Any] = {}
     if branch is not None: body["branch"] = branch
@@ -247,16 +248,16 @@ async def update_git_stack(stack_id: int | str, ctx: Context = None, branch: str
     data = await client.put(f"/api/git/stacks/{encode_path(str(resolved_id))}", json=body)
     return redact_sensitive_dict(data)
 
-async def delete_git_stack(stack_id: int | str, ctx: Context = None) -> dict:
+async def delete_git_stack(stack_id: int | str, ctx: Context | None = None) -> dict:
     """⚠️ DESTRUCTIVE: Delete a Git stack by numeric ID or stack name."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     resolved_id = await client.resolve_git_stack_id(stack_id)
     return await client.delete(f"/api/git/stacks/{encode_path(str(resolved_id))}")
 
 
 async def convert_git_stack_to_local(
     stack_id: int | str,
-    ctx: Context = None,
+    ctx: Context | None = None,
 ) -> dict:
     """Convert a Git-managed Docker Compose stack back to local management without recreating it.
 
@@ -267,7 +268,7 @@ async def convert_git_stack_to_local(
         stack_id: Numeric ID or name of the Git stack (e.g. 12 or 'my-app').
         ctx: FastMCP Context.
     """
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     resolved_id = await client.resolve_git_stack_id(stack_id)
     res = await client.post(f"/api/git/stacks/{encode_path(str(resolved_id))}/detach")
     return redact_sensitive_dict(strip_nulls(res))
@@ -341,7 +342,7 @@ def _sanitize_review_result(
 
 async def review_git_stack(
     stack_id: int | str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     include_content: bool = True,
     max_file_bytes: StrictInt = 8192,
 ) -> dict:
@@ -366,7 +367,7 @@ async def review_git_stack(
         raise ValueError(
             f"Invalid 'max_file_bytes' value {max_file_bytes!r}: must be an integer between 1 and {_MAX_REVIEW_FILE_BYTES}."
         )
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     resolved_id = await client.resolve_git_stack_id(stack_id)
     res = await client.get(f"/api/git/stacks/{encode_path(str(resolved_id))}/review")
     return _sanitize_review_result(res, include_content=include_content, max_file_bytes=max_file_bytes)

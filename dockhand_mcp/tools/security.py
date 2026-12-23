@@ -14,7 +14,7 @@ from typing import Any
 from mcp.server.fastmcp import Context, FastMCP
 from pydantic import StrictInt
 
-from dockhand_mcp.utils import validate_positive_int
+from dockhand_mcp.utils import get_client, validate_positive_int
 
 _MAX_VULN_LIST_LIMIT = 500
 _WINDOWS_RESERVED_STEMS = frozenset({
@@ -70,7 +70,7 @@ async def _resolve_vuln_env_param(
 
 async def list_vulnerabilities(
     environment_id: int | None = None,
-    ctx: Context = None,
+    ctx: Context | None = None,
     limit: int = 50,
     offset: int = 0,
     q: str | None = None,
@@ -100,7 +100,7 @@ async def list_vulnerabilities(
     if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
         raise ValueError(f"Invalid 'offset' value {offset!r}: must be a non-negative integer.")
 
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     params: dict[str, Any] = {
         "env": await _resolve_vuln_env_param(client, environment_id, environment_ids),
         "limit": limit,
@@ -120,7 +120,7 @@ async def list_vulnerabilities(
 
 async def get_vulnerability_count(
     environment_id: int | None = None,
-    ctx: Context = None,
+    ctx: Context | None = None,
     group_by: str | None = None,
     environment_ids: list[StrictInt] | None = None,
 ) -> dict:
@@ -146,7 +146,7 @@ async def get_vulnerability_count(
             )
         params["groupBy"] = normalized
 
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_param = await _resolve_vuln_env_param(client, environment_id, environment_ids)
     if group_by is not None and isinstance(env_param, str):
         raise ValueError(
@@ -157,7 +157,7 @@ async def get_vulnerability_count(
 
 async def scan_all_vulnerabilities(
     environment_id: int | None = None,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_ids: list[StrictInt] | None = None,
 ) -> dict:
     """Trigger a vulnerability scan across all images in one or more environments (SSE stream).
@@ -169,20 +169,20 @@ async def scan_all_vulnerabilities(
                          Mutually exclusive with environment_id.
     """
     environment_id, ctx = _clean_env_ctx(environment_id, ctx)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_param = await _resolve_vuln_env_param(client, environment_id, environment_ids)
     return await client.post_sse("/api/vulnerabilities/scan-all", params={"env": env_param})
 
 async def list_image_scans(
     image_id: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
     scanner: str | None = None,
 ) -> dict:
     """Return the latest cached vulnerability scan result for an image (not full scan history)."""
     if isinstance(image_id, int):
         environment_id, image_id, ctx = image_id, str(ctx), environment_id
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     params: dict = {
         "image": image_id,
         "env": await client.resolve_environment_id(environment_id),
@@ -193,7 +193,7 @@ async def list_image_scans(
 
 async def scan_image(
     image_name: str, 
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None, 
     scanner: str | None = None,
 ) -> dict:
@@ -207,7 +207,7 @@ async def scan_image(
     """
     if isinstance(image_name, int):
         environment_id, image_name, ctx = image_name, str(ctx), environment_id
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     body = {"imageName": image_name}
     if scanner is not None:
         body["scanner"] = scanner
@@ -285,7 +285,7 @@ def _count_export_rows(raw: bytes, fmt: str) -> int | None:
 
 async def export_vulnerabilities(
     environment_id: int | None = None,
-    ctx: Context = None,
+    ctx: Context | None = None,
     format: str = "csv",
     q: str | None = None,
     severity: str | None = None,
@@ -335,7 +335,7 @@ async def export_vulnerabilities(
     if filename is not None and not save_to_file:
         raise ValueError("'filename' can only be specified when save_to_file=True.")
 
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     export_dir_raw = ""
     if save_to_file:
         if client._read_only:
@@ -446,13 +446,13 @@ async def export_vulnerabilities(
 
 async def get_scanner_settings(
     environment_id: int | None = None,
-    ctx: Context = None,
+    ctx: Context | None = None,
     check_updates: bool = False,
     settings_only: bool = True,
 ) -> dict:
     """Get vulnerability scanner settings (Grype/Trivy) for an environment. Defaults settings_only=True for compact output."""
     environment_id, ctx = _clean_env_ctx(environment_id, ctx)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     params: dict[str, Any] = {
         "env": await client.resolve_environment_id(environment_id),
         "settingsOnly": "true" if settings_only else "false",
@@ -463,7 +463,7 @@ async def get_scanner_settings(
 
 
 async def update_scanner_settings(
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
     scanner: str | None = None,
     grype_args: str | None = None,
@@ -472,7 +472,7 @@ async def update_scanner_settings(
     trivy_image: str | None = None,
 ) -> dict:
     """Save vulnerability scanner settings (Grype/Trivy) for an environment."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     body: dict[str, Any] = {"envId": env_id}
     for api_key, val in (
@@ -491,13 +491,13 @@ async def update_scanner_settings(
 
 async def reset_scanner(
     environment_id: int | None = None,
-    ctx: Context = None,
+    ctx: Context | None = None,
     scanner: str | None = None,
     remove_images: bool = False,
 ) -> dict:
     """⚠️ DESTRUCTIVE: Clean up vulnerability scanner DB volumes and optionally remove scanner images."""
     environment_id, ctx = _clean_env_ctx(environment_id, ctx)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     params: dict[str, Any] = {
         "env": await client.resolve_environment_id(environment_id),
         "removeImages": "true" if remove_images else "false",
@@ -507,9 +507,9 @@ async def reset_scanner(
     return await client.delete("/api/settings/scanner", params=params)
 
 
-async def clear_scanner_cache(ctx: Context = None) -> dict:
+async def clear_scanner_cache(ctx: Context | None = None) -> dict:
     """⚠️ DESTRUCTIVE: Clear vulnerability scanner caches across local and remote environments."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.delete("/api/settings/scanner/cache")
 
 

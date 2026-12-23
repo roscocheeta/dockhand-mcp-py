@@ -1,25 +1,25 @@
 from mcp.server.fastmcp import Context
 
-from dockhand_mcp.utils import encode_path
+from dockhand_mcp.utils import encode_path, get_client
 
 
-async def list_tags(ctx: Context = None) -> list:
+async def list_tags(ctx: Context | None = None) -> list:
     """List all tags in the global catalog."""
-    client = ctx.request_context.lifespan_context['dockhand']
+    client = get_client(ctx)
     data = await client.get('/api/tags')
     return data.get('tags', [])
 
-async def create_tag(name: str, color: str, icon: str | None = None, ctx: Context = None) -> dict:
+async def create_tag(name: str, color: str, icon: str | None = None, ctx: Context | None = None) -> dict:
     """Create a tag in the global catalog (requires admin privileges)."""
-    client = ctx.request_context.lifespan_context['dockhand']
+    client = get_client(ctx)
     payload = {'name': name, 'color': color}
     if icon is not None:
         payload['icon'] = icon
     return await client.post('/api/tags', json=payload)
 
-async def update_tag(tag_id: int, name: str | None = None, color: str | None = None, icon: str | None = None, ctx: Context = None) -> dict:
+async def update_tag(tag_id: int, name: str | None = None, color: str | None = None, icon: str | None = None, ctx: Context | None = None) -> dict:
     """Update a tag in the global catalog (requires admin privileges)."""
-    client = ctx.request_context.lifespan_context['dockhand']
+    client = get_client(ctx)
     payload = {}
     if name is not None:
         payload['name'] = name
@@ -29,16 +29,16 @@ async def update_tag(tag_id: int, name: str | None = None, color: str | None = N
         payload['icon'] = icon
     return await client.put(f'/api/tags/{encode_path(str(tag_id))}', json=payload)
 
-async def delete_tag(tag_id: int, ctx: Context = None) -> dict:
+async def delete_tag(tag_id: int, ctx: Context | None = None) -> dict:
     """Delete a tag from the global catalog (requires admin privileges)."""
-    client = ctx.request_context.lifespan_context['dockhand']
+    client = get_client(ctx)
     return await client.delete(f'/api/tags/{encode_path(str(tag_id))}')
 
-async def get_stack_tags(name: str, ctx: Context = None, environment_id: int | None = None) -> list[int]:
+async def get_stack_tags(name: str, ctx: Context | None = None, environment_id: int | None = None) -> list[int]:
     """Get the tag IDs assigned to a stack."""
     if isinstance(name, int):
         environment_id, name, ctx = name, str(ctx), environment_id
-    client = ctx.request_context.lifespan_context['dockhand']
+    client = get_client(ctx)
     data = await client.get(
         f'/api/stacks/{encode_path(name)}/tags', 
         params={'env': await client.resolve_environment_id(environment_id)}
@@ -48,13 +48,13 @@ async def get_stack_tags(name: str, ctx: Context = None, environment_id: int | N
 async def set_stack_tags(
     name: str,
     tag_ids: list[int] | None = None,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
 ) -> list[int]:
     """Replace the tag IDs assigned to a stack."""
     if isinstance(name, int):
         environment_id, name, tag_ids, ctx = name, str(tag_ids), ctx, environment_id
-    client = ctx.request_context.lifespan_context['dockhand']
+    client = get_client(ctx)
     data = await client.put(
         f'/api/stacks/{encode_path(name)}/tags',
         json={'tagIds': tag_ids or []},
