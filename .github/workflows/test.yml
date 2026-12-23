@@ -17,6 +17,8 @@ jobs:
   test:
     name: Test on ${{ matrix.os }} (Python ${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
+    env:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     strategy:
       fail-fast: false
       matrix:
@@ -31,30 +33,33 @@ jobs:
             python-version: "3.12"
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
     - name: Install uv
-      uses: astral-sh/setup-uv@v5
+      uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
       with:
         enable-cache: true
         cache-dependency-glob: "uv.lock"
 
     - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
       with:
         python-version: ${{ matrix.python-version }}
 
     - name: Install dependencies
       run: uv sync --locked --extra dev
 
+    - name: Lint & type-check (Ruff & mypy)
+      run: |
+        uv run ruff check dockhand_mcp
+        uv run mypy dockhand_mcp
+
     - name: Run tests with pytest
       run: uv run pytest --cov=dockhand_mcp --cov-report=xml --cov-report=term-missing tests/
 
     - name: Upload coverage reports to Codecov
       if: ${{ env.CODECOV_TOKEN != '' }}
-      uses: codecov/codecov-action@v5
-      env:
-        CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
       with:
         token: ${{ secrets.CODECOV_TOKEN }}
         slug: roscocheeta/dockhand-mcp-py

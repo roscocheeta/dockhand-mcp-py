@@ -75,7 +75,7 @@ async def test_write_container_file_content(mock_client, mock_ctx):
 async def test_delete_container_file(mock_client, mock_ctx):
     from dockhand_mcp.tools.containers import delete_container_file
     with respx.mock:
-        route = respx.delete("http://dockhand.test/api/containers/my-container/files?env=1&path=/tmp/test.txt").mock(
+        route = respx.delete("http://dockhand.test/api/containers/my-container/files/delete?env=1&path=/tmp/test.txt").mock(
             return_value=Response(204)
         )
         result = await delete_container_file(1, "my-container", "/tmp/test.txt", mock_ctx)
@@ -110,12 +110,12 @@ async def test_create_container(mock_client, mock_ctx):
         assert payload['name'] == 'test-web'
         assert payload['image'] == 'nginx:alpine'
         assert payload['startAfterCreate'] is True
-        assert payload['Env'] == ['FOO=BAR']
-        assert payload['Labels'] == {'app': 'web'}
-        assert payload['HostConfig']['RestartPolicy'] == {'Name': 'unless-stopped'}
-        assert payload['HostConfig']['PortBindings'] == {'80/tcp': [{'HostPort': '8080'}]}
-        assert payload['HostConfig']['Binds'] == ['/data:/data']
-        assert payload['HostConfig']['NetworkMode'] == 'bridge'
+        assert payload['env'] == ['FOO=BAR']
+        assert payload['labels'] == {'app': 'web'}
+        assert payload['restartPolicy'] == 'unless-stopped'
+        assert payload['ports'] == {'80/tcp': [{'HostPort': '8080'}]}
+        assert payload['volumeBinds'] == ['/data:/data']
+        assert payload['networkMode'] == 'bridge'
         assert result['success'] is True
 
 
@@ -563,7 +563,7 @@ async def test_get_container_logs_timestamps_and_since(mock_client, mock_ctx):
             return_value=Response(200, json={"logs": "2026-10-31T00:00:00Z line1\nline2\n"})
         )
 
-        logs = await get_container_logs(
+        logs_with_ts = await get_container_logs(
             environment_id=1,
             container_id="c1",
             ctx=mock_ctx,
@@ -572,12 +572,21 @@ async def test_get_container_logs_timestamps_and_since(mock_client, mock_ctx):
         )
         assert route.called
         req_params = dict(route.calls.last.request.url.params)
-        assert req_params["timestamps"] == "true"
+        assert "timestamps" not in req_params
         assert req_params["since"].isdigit()
         assert int(req_params["since"]) > 0
-        # Returned string directly, not dict
-        assert isinstance(logs, str)
-        assert "line1" in logs
+        assert isinstance(logs_with_ts, str)
+        assert "2026-10-31T00:00:00Z line1" in logs_with_ts
+
+        # timestamps=False strips leading RFC3339 timestamps
+        logs_no_ts = await get_container_logs(
+            environment_id=1,
+            container_id="c1",
+            ctx=mock_ctx,
+            timestamps=False,
+        )
+        assert "2026-10-31T00:00:00Z" not in logs_no_ts
+        assert logs_no_ts == "line1\nline2\n"
 @pytest.mark.asyncio
 async def test_list_containers_wildcard_search(mock_client, mock_ctx):
     from dockhand_mcp.tools.containers import list_containers
@@ -673,7 +682,7 @@ async def test_container_files_with_special_characters(mock_client, mock_ctx):
             return_value=Response(200, json={"success": True})
         )
         delete_route = respx.delete(
-            respx.patterns.M("http://dockhand.test/api/containers/c1/files")
+            respx.patterns.M("http://dockhand.test/api/containers/c1/files/delete")
         ).mock(
             return_value=Response(200, json={"success": True})
         )

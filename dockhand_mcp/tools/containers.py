@@ -1,25 +1,27 @@
 """
-Container management tools (Read-only for Phase 2b).
+Container management tools.
 """
 
-import json
+import re
 from typing import Any
-from mcp.server.fastmcp import FastMCP, Context
+
+from mcp.server.fastmcp import Context, FastMCP
 from pydantic import StrictInt
+
 from dockhand_mcp.utils import (
-    encode_path,
-    extract_streamed_text,
-    is_sensitive_file_path,
-    truncate_id,
-    truncate_utf8_bytes,
     clean_container_inspect,
     compact_container_inspect,
-    redact_env_text,
-    redact_file_content,
-    parse_since_to_epoch,
+    encode_path,
+    extract_streamed_text,
+    get_client,
     paginate_items,
     parse_memory_bytes,
+    parse_since_to_epoch,
+    redact_env_text,
+    redact_file_content,
     safe_glob_match,
+    truncate_id,
+    truncate_utf8_bytes,
     validate_positive_int,
 )
 
@@ -53,7 +55,7 @@ def _compact_container(c: dict) -> dict:
 
 async def list_containers(
     environment_id: int | None = None,
-    ctx: Context = None,
+    ctx: Context | None = None,
     status: str | None = None,
     search: str | None = None,
     limit: int | None = None,
@@ -69,7 +71,7 @@ async def list_containers(
         limit: Optional maximum number of items to return (returns pagination envelope when set).
         offset: Zero-based starting offset for pagination (default 0).
     """
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     containers = await client.get("/api/containers", params={"env": env_id})
     if isinstance(containers, list):
@@ -104,7 +106,7 @@ def _normalize_container_args(env: Any, cid: Any, ctx: Any) -> tuple[int | None,
 async def get_container(
     environment_id: int | None = None,
     container_id: str = "",
-    ctx: Context = None,
+    ctx: Context | None = None,
     compact: bool = False,
 ) -> dict:
     """Get detailed inspection data for a specific container.
@@ -116,7 +118,7 @@ async def get_container(
         compact: If True, returns only essential runtime fields (state, health, ports, mounts, networks, redacted env).
     """
     environment_id, container_id, ctx = _normalize_container_args(environment_id, container_id, ctx)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     data = await client.get(
         f"/api/containers/{encode_path(container_id)}",
@@ -129,7 +131,7 @@ async def get_container(
 async def inspect_container(
     environment_id: int | None = None,
     container_id: str = "",
-    ctx: Context = None,
+    ctx: Context | None = None,
     compact: bool = False,
 ) -> dict:
     """Get low-level docker inspect information for a container. Secrets in environment variables are redacted.
@@ -141,7 +143,7 @@ async def inspect_container(
         compact: If True, returns only essential runtime fields (state, health, ports, mounts, networks, redacted env).
     """
     environment_id, container_id, ctx = _normalize_container_args(environment_id, container_id, ctx)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     data = await client.get(
         f"/api/containers/{encode_path(container_id)}/inspect",
@@ -151,10 +153,15 @@ async def inspect_container(
         return compact_container_inspect(data)
     return clean_container_inspect(data)
 
+_RFC3339_PREFIX_RE = re.compile(
+    r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})[ \t]+"
+)
+
+
 async def get_container_logs(
     environment_id: int | None = None,
     container_id: str = "",
-    ctx: Context = None,
+    ctx: Context | None = None,
     tail: int = 100,
     timestamps: bool = False,
     since: str | int | None = None,
@@ -162,14 +169,13 @@ async def get_container_logs(
     """
     Get stdout/stderr logs from a container.
     tail: Number of lines from the end (default 100, max 500).
+    timestamps: When False (default), strips leading RFC3339 timestamps added by Dockhand.
     """
     environment_id, container_id, ctx = _normalize_container_args(environment_id, container_id, ctx)
     tail = min(validate_positive_int(tail, "tail"), 500)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     params: dict[str, Any] = {"env": env_id, "tail": tail}
-    if timestamps:
-        params["timestamps"] = "true"
     if since is not None:
         epoch = parse_since_to_epoch(since)
         if epoch is not None:
@@ -182,6 +188,9 @@ async def get_container_logs(
     if data is None:
         return ""
     text = data["logs"] if isinstance(data, dict) and "logs" in data else (data if isinstance(data, str) else str(data))
+    if not timestamps and text:
+        text = "".join(_RFC3339_PREFIX_RE.sub("", line) for line in text.splitlines(keepends=True))
+    text = redact_env_text(text) or ""
     text, truncated = truncate_utf8_bytes(text, _MAX_CONTAINER_LOG_BYTES)
     if truncated:
         return text + f"\n... [TRUNCATED AT {_MAX_CONTAINER_LOG_BYTES} BYTES]"
@@ -190,11 +199,11 @@ async def get_container_logs(
 async def get_container_stats(
     environment_id: int | None = None,
     container_id: str = "",
-    ctx: Context = None,
+    ctx: Context | None = None,
 ) -> dict:
     """Get live resource usage statistics (CPU, memory, net I/O) for a container."""
     environment_id, container_id, ctx = _normalize_container_args(environment_id, container_id, ctx)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     return await client.get(
         f"/api/containers/{encode_path(container_id)}/stats",
@@ -204,11 +213,11 @@ async def get_container_stats(
 async def get_container_top(
     environment_id: int | None = None,
     container_id: str = "",
-    ctx: Context = None,
+    ctx: Context | None = None,
 ) -> dict:
     """Get the running processes inside a container."""
     environment_id, container_id, ctx = _normalize_container_args(environment_id, container_id, ctx)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     return await client.get(
         f"/api/containers/{encode_path(container_id)}/top",
@@ -218,7 +227,7 @@ async def get_container_top(
 async def list_container_files(
     environment_id: int | None = None,
     container_id: str = "",
-    ctx: Context = None,
+    ctx: Context | None = None,
     path: str = "/",
 ) -> list | dict:
     """
@@ -226,7 +235,7 @@ async def list_container_files(
     path: Absolute path inside the container to list (default: /).
     """
     environment_id, container_id, ctx = _normalize_container_args(environment_id, container_id, ctx)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.get(
         f"/api/containers/{encode_path(container_id)}/files",
         params={"env": await client.resolve_environment_id(environment_id), "path": path},
@@ -236,7 +245,7 @@ async def get_container_file_content(
     environment_id: int | None = None,
     container_id: str = "",
     path: str = "",
-    ctx: Context = None,
+    ctx: Context | None = None,
     max_bytes: int = 10240,
 ) -> str:
     """
@@ -245,7 +254,7 @@ async def get_container_file_content(
     max_bytes: Maximum bytes to return (default 10KB, max 256KB). Content beyond this is truncated.
     """
     max_bytes = validate_positive_int(max_bytes, "max_bytes", max_value=_MAX_CONTAINER_FILE_BYTES)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     stream_cap = min(max_bytes * 2 + 4096, _MAX_CONTAINER_FILE_BYTES + 65_536)
     raw, stream_truncated, headers = await client.download_bytes(
@@ -256,8 +265,7 @@ async def get_container_file_content(
     if not raw:
         return ""
     text = extract_streamed_text(raw, headers, stream_truncated)
-    if is_sensitive_file_path(path):
-        text = redact_file_content(text, path)
+    text = redact_file_content(text, path)
     text, utf8_truncated = truncate_utf8_bytes(text, max_bytes)
     if stream_truncated or utf8_truncated:
         return text + f"\n\n[...truncated at {max_bytes} bytes. Use max_bytes parameter to read more.]"
@@ -267,76 +275,76 @@ async def get_container_file_content(
 async def start_container(
     environment_id: int | None = None,
     container_id: str = "",
-    ctx: Context = None,
+    ctx: Context | None = None,
 ) -> dict:
     """Start a container."""
     environment_id, container_id, ctx = _normalize_container_args(environment_id, container_id, ctx)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     return await client.post(f"/api/containers/{encode_path(container_id)}/start", params={"env": env_id})
 
 async def stop_container(
     environment_id: int | None = None,
     container_id: str = "",
-    ctx: Context = None,
+    ctx: Context | None = None,
 ) -> dict:
     """Stop a container."""
     environment_id, container_id, ctx = _normalize_container_args(environment_id, container_id, ctx)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     return await client.post(f"/api/containers/{encode_path(container_id)}/stop", params={"env": env_id})
 
 async def restart_container(
     environment_id: int | None = None,
     container_id: str = "",
-    ctx: Context = None,
+    ctx: Context | None = None,
 ) -> dict:
     """Restart a container."""
     environment_id, container_id, ctx = _normalize_container_args(environment_id, container_id, ctx)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     return await client.post(f"/api/containers/{encode_path(container_id)}/restart", params={"env": env_id})
 
 async def pause_container(
     environment_id: int | None = None,
     container_id: str = "",
-    ctx: Context = None,
+    ctx: Context | None = None,
 ) -> dict:
     """Pause a container."""
     environment_id, container_id, ctx = _normalize_container_args(environment_id, container_id, ctx)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     return await client.post(f"/api/containers/{encode_path(container_id)}/pause", params={"env": env_id})
 
 async def unpause_container(
     environment_id: int | None = None,
     container_id: str = "",
-    ctx: Context = None,
+    ctx: Context | None = None,
 ) -> dict:
     """Unpause a container."""
     environment_id, container_id, ctx = _normalize_container_args(environment_id, container_id, ctx)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     return await client.post(f"/api/containers/{encode_path(container_id)}/unpause", params={"env": env_id})
 
-async def delete_container(environment_id: int | None = None, container_id: str = "", ctx: Context = None, force: bool = False) -> dict:
+async def delete_container(environment_id: int | None = None, container_id: str = "", ctx: Context | None = None, force: bool = False) -> dict:
     """⚠️ DESTRUCTIVE: Delete a container (optionally force-kill it first). Permanent unless re-created."""
     environment_id, container_id, ctx = _normalize_container_args(environment_id, container_id, ctx)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     params = {"env": await client.resolve_environment_id(environment_id)}
     if force:
         params["force"] = "true"
     return await client.delete(f"/api/containers/{encode_path(container_id)}", params=params)
 
-async def rename_container(environment_id: int | None = None, container_id: str = "", name: str = "", ctx: Context = None) -> dict:
+async def rename_container(environment_id: int | None = None, container_id: str = "", name: str = "", ctx: Context | None = None) -> dict:
     """Rename a container."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post(f"/api/containers/{encode_path(container_id)}/rename", json={"name": name}, params={"env": await client.resolve_environment_id(environment_id)})
 
 async def create_container(
     name: str = "",
     image: str = "",
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
     start_after_create: bool = False,
     env: list[str] | None = None,
@@ -347,33 +355,30 @@ async def create_container(
     labels: dict[str, str] | None = None,
 ) -> dict:
     """Create a new container."""
-    client = ctx.request_context.lifespan_context["dockhand"]
-    body = {"name": name, "image": image}
+    client = get_client(ctx)
+    body: dict[str, Any] = {"name": name, "image": image}
     if start_after_create:
         body["startAfterCreate"] = True
     if env:
-        body["Env"] = env
+        body["env"] = env
     if labels:
-        body["Labels"] = labels
-    host_config = {}
-    if restart_policy:
-        host_config["RestartPolicy"] = {"Name": restart_policy}
+        body["labels"] = labels
     if ports:
-        host_config["PortBindings"] = ports
+        body["ports"] = ports
     if volumes:
-        host_config["Binds"] = volumes
+        body["volumeBinds"] = volumes
+    if restart_policy:
+        body["restartPolicy"] = restart_policy
     if network_mode:
-        host_config["NetworkMode"] = network_mode
-    if host_config:
-        body["HostConfig"] = host_config
-        
+        body["networkMode"] = network_mode
+
     return await client.post("/api/containers", json=body, params={"env": await client.resolve_environment_id(environment_id)})
 
 
 async def update_container(
     environment_id: int | None = None,
     container_id: str = "",
-    ctx: Context = None,
+    ctx: Context | None = None,
     image: str | None = None,
     name: str | None = None,
     cmd: list[str] | None = None,
@@ -390,7 +395,7 @@ async def update_container(
     Pass '' (empty string) for network_ipv4_address or network_ipv6_address to clear a static IP on the primary network (Dockhand v1.0.62+).
     """
     environment_id, container_id, ctx = _normalize_container_args(environment_id, container_id, ctx)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     body: dict[str, Any] = {}
     if image:
         body["image"] = image
@@ -427,7 +432,7 @@ _VALID_RESTART_POLICIES = frozenset({"no", "always", "unless-stopped", "on-failu
 
 async def update_container_runtime(
     container_id: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
     cpus: float | None = None,
     memory: int | str | None = None,
@@ -522,7 +527,7 @@ async def update_container_runtime(
     if not body:
         raise ValueError("At least one runtime update field (e.g. cpus, memory, restart_policy, pids_limit) must be provided.")
 
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post(
         f"/api/containers/{encode_path(container_id)}/update-runtime",
         json=body,
@@ -532,7 +537,7 @@ async def update_container_runtime(
 async def exec_container(
     environment_id: int | None = None,
     container_id: str = "",
-    ctx: Context = None,
+    ctx: Context | None = None,
     shell: str | None = None,
     user: str | None = None,
 ) -> dict:
@@ -540,7 +545,7 @@ async def exec_container(
     Returns an execId which can be used to attach via WebSocket.
     """
     environment_id, container_id, ctx = _normalize_container_args(environment_id, container_id, ctx)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     body = {}
     if shell:
         body["shell"] = shell
@@ -558,10 +563,10 @@ async def write_container_file_content(
     container_id: str = "",
     path: str = "",
     content: str = "",
-    ctx: Context = None,
+    ctx: Context | None = None,
 ) -> dict:
     """Write text content to a file inside a container."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.put(
         f"/api/containers/{encode_path(container_id)}/files/content",
         json={"content": content},
@@ -570,24 +575,25 @@ async def write_container_file_content(
 
 import base64
 
+
 async def upload_container_file(
     environment_id: int | None = None,
     container_id: str = "",
     directory: str = "",
     filename: str = "",
     base64_content: str = "",
-    ctx: Context = None,
+    ctx: Context | None = None,
     owner: str | None = None,
 ) -> dict:
     """Upload a file to a container directory using base64 encoded content. Owner format: 'user', 'uid', 'user:group', 'uid:gid'."""
     if not filename or filename in (".", "..") or "/" in filename or "\\" in filename:
         raise ValueError(f"Invalid upload filename {filename!r}: must be a plain filename without path separators.")
 
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     try:
         file_bytes = base64.b64decode(base64_content, validate=True)
     except Exception as e:
-        raise ValueError(f"Invalid base64_content: {e}")
+        raise ValueError(f"Invalid base64_content: {e}") from e
 
     max_upload_bytes = 10 * 1024 * 1024
     if len(file_bytes) > max_upload_bytes:
@@ -610,11 +616,11 @@ async def create_container_path(
     container_id: str = "",
     path: str = "",
     type: str = "",
-    ctx: Context = None,
+    ctx: Context | None = None,
     owner: str | None = None,
 ) -> dict:
     """Create an empty file or directory inside a container. Type must be 'file' or 'directory'."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     body = {"path": path, "type": type}
     if owner:
         body["owner"] = owner
@@ -629,11 +635,11 @@ async def chown_container_file(
     container_id: str = "",
     path: str = "",
     owner: str = "",
-    ctx: Context = None,
+    ctx: Context | None = None,
     recursive: bool = False,
 ) -> dict:
     """Change the owner/group of a file or directory inside a container."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post(
         f"/api/containers/{encode_path(container_id)}/files/chown",
         json={"path": path, "owner": owner, "recursive": recursive},
@@ -642,8 +648,8 @@ async def chown_container_file(
 
 async def run_container_exec(
     container_id: str | int = "",
-    cmd: str | list[str] = None,
-    ctx: Context = None,
+    cmd: str | list[str] | None = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
     user: str | None = None,
     working_dir: str | None = None,
@@ -663,9 +669,9 @@ async def run_container_exec(
         max_bytes: Maximum output bytes to capture before truncation (default 10240).
     """
     if isinstance(container_id, int) and not isinstance(container_id, bool):
-        environment_id, container_id, cmd, ctx = container_id, str(cmd), ctx, environment_id
+        environment_id, container_id, cmd, ctx = container_id, str(cmd), ctx, environment_id  # type: ignore[assignment]
     max_bytes = validate_positive_int(max_bytes, "max_bytes", max_value=_MAX_EXEC_OUTPUT_BYTES)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     if isinstance(cmd, str):
         cmd_list = ["/bin/sh", "-c", cmd]
     elif isinstance(cmd, list):
@@ -680,7 +686,7 @@ async def run_container_exec(
         body["workingDir"] = working_dir
         
     data = await client.post(
-        f"/api/containers/{encode_path(container_id)}/exec/run", 
+        f"/api/containers/{encode_path(str(container_id))}/exec/run", 
         json=body, 
         params={"envId": await client.resolve_environment_id(environment_id)}
     )
@@ -689,22 +695,25 @@ async def run_container_exec(
         for stream_key in ("stdout", "stderr", "output"):
             val = data.get(stream_key)
             if isinstance(val, str):
-                clipped, was_truncated = truncate_utf8_bytes(val, max_bytes)
+                cleaned = redact_env_text(val) or ""
+                clipped, was_truncated = truncate_utf8_bytes(cleaned, max_bytes)
                 if was_truncated:
                     data[stream_key] = clipped + f"\n... [TRUNCATED AT {max_bytes} BYTES]"
                     data["truncated"] = True
+                else:
+                    data[stream_key] = clipped
     return data
 
 async def delete_container_file(
     environment_id: int | None = None,
     container_id: str = "",
     path: str = "",
-    ctx: Context = None,
+    ctx: Context | None = None,
 ) -> dict:
     """Delete a file or directory inside a container."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.delete(
-        f"/api/containers/{encode_path(container_id)}/files",
+        f"/api/containers/{encode_path(container_id)}/files/delete",
         params={"env": await client.resolve_environment_id(environment_id), "path": path},
     )
 
@@ -713,10 +722,10 @@ async def rename_container_file(
     container_id: str = "",
     old_path: str = "",
     new_path: str = "",
-    ctx: Context = None,
+    ctx: Context | None = None,
 ) -> dict:
     """Rename a file or directory inside a container."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post(
         f"/api/containers/{encode_path(container_id)}/files/rename",
         json={"oldPath": old_path, "newPath": new_path},
@@ -726,11 +735,11 @@ async def rename_container_file(
 async def get_container_compose(
     environment_id: int | None = None,
     container_id: str = "",
-    ctx: Context = None,
+    ctx: Context | None = None,
 ) -> dict:
     """Generate a docker-compose service definition from a running container's inspect. Secret env vars are redacted."""
     environment_id, container_id, ctx = _normalize_container_args(environment_id, container_id, ctx)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     data = await client.get(
         f"/api/containers/{encode_path(container_id)}/compose",
@@ -744,11 +753,11 @@ async def get_container_compose(
             data["composeFullEnv"] = redact_env_text(data["composeFullEnv"])
     return data
 
-async def check_container_updates(environment_id: int | None = None, ctx: Context = None) -> dict:
+async def check_container_updates(environment_id: int | None = None, ctx: Context | None = None) -> dict:
     """Trigger a fresh image-update check across all containers in an environment."""
     if environment_id is not None and not isinstance(environment_id, int):
         ctx, environment_id = environment_id, None
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post_sse(
         "/api/containers/check-updates",
         params={"env": await client.resolve_environment_id(environment_id)},
@@ -756,7 +765,7 @@ async def check_container_updates(environment_id: int | None = None, ctx: Contex
 
 async def get_pending_container_updates(
     environment_id: int | None = None,
-    ctx: Context = None,
+    ctx: Context | None = None,
     compact: bool = False,
     include_release_notes: bool = True,
     max_release_notes_bytes: int = 2048,
@@ -776,7 +785,7 @@ async def get_pending_container_updates(
         max_release_notes_bytes = validate_positive_int(
             max_release_notes_bytes, "max_release_notes_bytes", max_value=_MAX_RELEASE_NOTES_BYTES
         )
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     data = await client.get(
         "/api/containers/pending-updates",
@@ -811,13 +820,13 @@ async def get_pending_container_updates(
 
 async def get_container_scheduled_actions(
     container_name: str = "",
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
 ) -> dict:
     """Get a container's scheduled start and stop times (HH:MM or cron), along with status, source ('ui' vs 'label'), and error state."""
     if isinstance(container_name, int) and not isinstance(container_name, bool):
         environment_id, container_name, ctx = container_name, str(ctx), environment_id
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.get(
         f"/api/scheduled-actions/{encode_path(container_name)}",
         params={"env": await client.resolve_environment_id(environment_id)},
@@ -825,7 +834,7 @@ async def get_container_scheduled_actions(
 
 async def set_container_scheduled_actions(
     container_name: str = "",
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
     start_at: str | None = None,
     stop_at: str | None = None,
@@ -837,7 +846,7 @@ async def set_container_scheduled_actions(
     """
     if isinstance(container_name, int) and not isinstance(container_name, bool):
         environment_id, container_name, ctx = container_name, str(ctx), environment_id
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     body: dict[str, Any] = {
         "startAt": start_at,
         "stopAt": stop_at,
@@ -852,12 +861,12 @@ async def set_container_scheduled_actions(
 
 async def get_container_sizes(
     environment_id: int | None = None,
-    ctx: Context = None,
+    ctx: Context | None = None,
     limit: StrictInt | None = None,
     offset: StrictInt = 0,
 ) -> list | dict:
     """List containers in an environment with writable-layer and root-filesystem sizes (sorted largest first)."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     data = await client.get("/api/containers/sizes", params={"env": env_id})
     if isinstance(data, list):
@@ -874,7 +883,7 @@ async def get_container_sizes(
 
 async def batch_update_containers(
     container_ids: list[str],
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
     vulnerability_criteria: str | None = None,
 ) -> dict:
@@ -889,7 +898,7 @@ async def batch_update_containers(
     body: dict[str, Any] = {"containerIds": cleaned_ids}
     if vulnerability_criteria is not None and vulnerability_criteria.strip():
         body["vulnerabilityCriteria"] = vulnerability_criteria.strip()
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     return await client.post_sse(
         "/api/containers/batch-update-stream",

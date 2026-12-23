@@ -3,9 +3,12 @@ Stack (Docker Compose) management tools.
 """
 
 from typing import Any
-from mcp.server.fastmcp import FastMCP, Context
+
+from mcp.server.fastmcp import Context, FastMCP
+
 from dockhand_mcp.utils import (
     encode_path,
+    get_client,
     paginate_items,
     redact_env_text,
     redact_sensitive_dict,
@@ -50,7 +53,7 @@ def _normalize_stack_args(name: Any, ctx: Any, env: Any) -> tuple[str, Any, int 
 
 async def list_stacks(
     environment_id: int | None = None,
-    ctx: Context = None,
+    ctx: Context | None = None,
     search: str | None = None,
     limit: int | None = None,
     offset: int = 0,
@@ -71,7 +74,7 @@ async def list_stacks(
             search, environment_id = environment_id, None
         else:
             ctx, environment_id = environment_id, None
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     stacks = await client.get("/api/stacks", params={"env": env_id})
     if isinstance(stacks, list):
@@ -86,7 +89,7 @@ async def list_stacks(
 async def create_stack(
     name: str,
     compose: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
     compose_path: str | None = None,
     env_path: str | None = None,
@@ -96,7 +99,6 @@ async def create_stack(
     secret_provider_id: int | None = None,
     respect_pull_policy: bool | None = None,
     pull_base: bool | None = None,
-    no_cache: bool | None = None,
 ) -> dict:
     """Create a new internal Docker Compose stack from a raw YAML string.
 
@@ -116,7 +118,7 @@ async def create_stack(
     """
     if isinstance(name, int):
         environment_id, name, compose, ctx = name, str(compose), str(ctx), environment_id
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     body: dict[str, Any] = {
         "name": name,
         "compose": compose,
@@ -136,15 +138,13 @@ async def create_stack(
         body["respectPullPolicy"] = bool(respect_pull_policy)
     if pull_base is not None:
         body["pullBase"] = bool(pull_base)
-    if no_cache is not None:
-        body["noCache"] = bool(no_cache)
 
     return await client.post_sse("/api/stacks", json=body, params={"env": await client.resolve_environment_id(environment_id)})
 
-async def get_stack_compose(name: str, ctx: Context = None, environment_id: int | None = None) -> dict:
+async def get_stack_compose(name: str, ctx: Context | None = None, environment_id: int | None = None) -> dict | str | None:
     """Get the docker-compose.yml content for a stack. Inline secret environment variables are redacted."""
     name, ctx, environment_id = _normalize_stack_args(name, ctx, environment_id)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.get(
         f"/api/stacks/{encode_path(name)}/compose", 
         params={"env": await client.resolve_environment_id(environment_id)}
@@ -162,7 +162,7 @@ async def get_stack_compose(name: str, ctx: Context = None, environment_id: int 
 async def update_stack_compose(
     name: str, 
     content: str, 
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None, 
     restart: bool = False,
     pull: bool | None = None,
@@ -170,12 +170,11 @@ async def update_stack_compose(
     force_recreate: bool | None = None,
     respect_pull_policy: bool | None = None,
     pull_base: bool | None = None,
-    no_cache: bool | None = None,
 ) -> dict:
     """Update the compose file content for a stack. Optionally redeploy after update."""
     if isinstance(name, int):
         environment_id, name, content, ctx = name, str(content), str(ctx), environment_id
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     body: dict[str, Any] = {"content": content}
     if pull is not None:
         body["pull"] = bool(pull)
@@ -187,8 +186,6 @@ async def update_stack_compose(
         body["respectPullPolicy"] = bool(respect_pull_policy)
     if pull_base is not None:
         body["pullBase"] = bool(pull_base)
-    if no_cache is not None:
-        body["noCache"] = bool(no_cache)
     if restart:
         body["restart"] = True
         return await client.put_sse(
@@ -202,20 +199,20 @@ async def update_stack_compose(
         params={"env": await client.resolve_environment_id(environment_id)}
     )
 
-async def get_stack_env(name: str, ctx: Context = None, environment_id: int | None = None) -> dict:
+async def get_stack_env(name: str, ctx: Context | None = None, environment_id: int | None = None) -> dict:
     """Get the structured environment variables (.env) for a stack. Secret values are redacted."""
     name, ctx, environment_id = _normalize_stack_args(name, ctx, environment_id)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.get(
         f"/api/stacks/{encode_path(name)}/env", 
         params={"env": await client.resolve_environment_id(environment_id)}
     )
     return redact_sensitive_dict(data)
 
-async def get_stack_env_raw(name: str, ctx: Context = None, environment_id: int | None = None) -> dict:
+async def get_stack_env_raw(name: str, ctx: Context | None = None, environment_id: int | None = None) -> dict | str | None:
     """Get the raw .env file contents for a stack. Secret values are redacted."""
     name, ctx, environment_id = _normalize_stack_args(name, ctx, environment_id)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.get(
         f"/api/stacks/{encode_path(name)}/env/raw", 
         params={"env": await client.resolve_environment_id(environment_id)}
@@ -236,7 +233,7 @@ async def get_stack_env_raw(name: str, ctx: Context = None, environment_id: int 
 async def update_stack_env_raw(
     name: str, 
     content: str, 
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None, 
 ) -> dict:
     """
@@ -245,7 +242,7 @@ async def update_stack_env_raw(
     """
     if isinstance(name, int):
         environment_id, name, content, ctx = name, str(content), str(ctx), environment_id
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.put(
         f"/api/stacks/{encode_path(name)}/env/raw", 
         json={"content": content}, 
@@ -257,15 +254,14 @@ async def update_stack_env_raw(
     return redact_sensitive_dict(data)
 
 async def deploy_stack(
-    name: str, 
-    ctx: Context = None,
-    environment_id: int | None = None, 
+    name: str,
+    ctx: Context | None = None,
+    environment_id: int | None = None,
     pull: bool = True,
     build: bool = False,
     force_recreate: bool = False,
     respect_pull_policy: bool = False,
     pull_base: bool = False,
-    no_cache: bool = False,
 ) -> dict:
     """Deploy or update a stack (Docker Compose up).
 
@@ -278,10 +274,9 @@ async def deploy_stack(
         force_recreate: Recreate containers even if configuration and image haven't changed (default: False).
         respect_pull_policy: Respect each service's individual pull_policy defined in compose (default: False).
         pull_base: Refresh Dockerfile FROM base images before building (docker compose build --pull, default: False).
-        no_cache: Do not use cache when building images (docker compose build --no-cache, default: False).
     """
     name, ctx, environment_id = _normalize_stack_args(name, ctx, environment_id)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     body: dict[str, Any] = {
         "pull": bool(pull),
         "build": bool(build),
@@ -291,8 +286,6 @@ async def deploy_stack(
         body["respectPullPolicy"] = True
     if pull_base:
         body["pullBase"] = True
-    if no_cache:
-        body["noCache"] = True
 
     return await client.post_sse(
         f"/api/stacks/{encode_path(name)}/deploy", 
@@ -300,19 +293,19 @@ async def deploy_stack(
         params={"env": await client.resolve_environment_id(environment_id)}
     )
 
-async def start_stack(name: str, ctx: Context = None, environment_id: int | None = None) -> dict:
+async def start_stack(name: str, ctx: Context | None = None, environment_id: int | None = None) -> dict:
     """Start a stopped stack."""
     name, ctx, environment_id = _normalize_stack_args(name, ctx, environment_id)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post_sse(
         f"/api/stacks/{encode_path(name)}/start", 
         params={"env": await client.resolve_environment_id(environment_id)}
     )
 
-async def stop_stack(name: str, ctx: Context = None, environment_id: int | None = None) -> dict:
+async def stop_stack(name: str, ctx: Context | None = None, environment_id: int | None = None) -> dict:
     """Stop a running stack."""
     name, ctx, environment_id = _normalize_stack_args(name, ctx, environment_id)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post_sse(
         f"/api/stacks/{encode_path(name)}/stop", 
         params={"env": await client.resolve_environment_id(environment_id)}
@@ -320,13 +313,13 @@ async def stop_stack(name: str, ctx: Context = None, environment_id: int | None 
 
 async def restart_stack(
     name: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
     mode: str | None = None,
 ) -> dict:
     """Restart a stack (mode='restart' | 'ordered' | 'recreate')."""
     name, ctx, environment_id = _normalize_stack_args(name, ctx, environment_id)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     params: dict[str, Any] = {"env": await client.resolve_environment_id(environment_id)}
     if mode is not None:
         params["mode"] = mode
@@ -337,13 +330,13 @@ async def restart_stack(
 
 async def down_stack(
     name: str, 
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None, 
     remove_volumes: bool = False,
 ) -> dict:
     """⚠️ DESTRUCTIVE: Tear down a stack (Docker Compose down). If remove_volumes is True, all data is lost."""
     name, ctx, environment_id = _normalize_stack_args(name, ctx, environment_id)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     body = {"removeVolumes": remove_volumes} if remove_volumes else None
     return await client.post_sse(
         f"/api/stacks/{encode_path(name)}/down", 
@@ -353,14 +346,14 @@ async def down_stack(
 
 async def delete_stack(
     name: str, 
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None, 
     force: bool = False,
     files: bool = True,
 ) -> dict:
     """⚠️ DESTRUCTIVE: Delete a stack and optionally its files from disk. Permanent deletion."""
     name, ctx, environment_id = _normalize_stack_args(name, ctx, environment_id)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     params = {"env": await client.resolve_environment_id(environment_id)}
     if force:
         params["force"] = "true"
@@ -374,73 +367,72 @@ async def delete_stack(
 async def update_stack_env(
     name: str,
     env_vars: list[dict[str, Any]],
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
 ) -> dict:
-    """
-    Update stack environment variables with structured merge/replace.
+    """Replace the stack's DB-stored environment variables (masked '***' values on existing secrets are preserved).
+
     ⚠️ SECURITY WARNING: Passing secret env_vars exposes them in plain text within your chat history.
     """
     if isinstance(name, int):
         environment_id, name, env_vars, ctx = name, str(env_vars), ctx, environment_id
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.put(
         f"/api/stacks/{encode_path(name)}/env",
-        json={"envVars": env_vars},
-        params={"env": await client.resolve_environment_id(environment_id)}
+        json={"variables": env_vars},
+        params={"env": await client.resolve_environment_id(environment_id)},
     )
     return redact_sensitive_dict(data)
 
 async def remove_stack_env_vars(
     name: str,
     keys: list[str],
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
 ) -> dict:
-    """Selectively remove environment variables from a stack's .env or DB."""
+    """⚠️ DESTRUCTIVE: Remove environment variables from a stack by reading, filtering, and saving via PUT.
+
+    Masked secret values ('***') on remaining variables are preserved by Dockhand.
+    Note: for internal (non-Git) stacks, non-secret variables stored only in the raw .env file
+    should be updated via update_stack_env_raw.
+    """
     if isinstance(name, int):
         environment_id, name, keys, ctx = name, str(keys), ctx, environment_id
-    client = ctx.request_context.lifespan_context["dockhand"]
-    return await client.delete(
-        f"/api/stacks/{encode_path(name)}/env",
-        json={"keys": keys},
-        params={"env": await client.resolve_environment_id(environment_id)}
-    )
-
-async def check_stack_env_collisions(
-    name: str,
-    ctx: Context = None,
-    environment_id: int | None = None,
-) -> dict:
-    """Check for environment variable collisions."""
-    name, ctx, environment_id = _normalize_stack_args(name, ctx, environment_id)
-    client = ctx.request_context.lifespan_context["dockhand"]
-    return await client.get(
-        f"/api/stacks/{encode_path(name)}/env/collisions",
-        params={"env": await client.resolve_environment_id(environment_id)}
-    )
+    client = get_client(ctx)
+    env_id = await client.resolve_environment_id(environment_id)
+    path = f"/api/stacks/{encode_path(name)}/env"
+    existing = await client.get(path, params={"env": env_id}, redact=False)
+    variables = existing.get("variables", []) if isinstance(existing, dict) else []
+    remove_set = set(keys)
+    filtered = [
+        var
+        for var in variables
+        if isinstance(var, dict) and var.get("key") not in remove_set
+    ]
+    res = await client.put(path, json={"variables": filtered}, params={"env": env_id})
+    return redact_sensitive_dict(res)
 
 async def validate_stack_env(
     name: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
 ) -> dict:
-    """Validate a stack's environment configuration."""
+    """Validate a stack's environment configuration via POST /api/stacks/{name}/env/validate."""
     name, ctx, environment_id = _normalize_stack_args(name, ctx, environment_id)
-    client = ctx.request_context.lifespan_context["dockhand"]
-    return await client.get(
+    client = get_client(ctx)
+    return await client.post(
         f"/api/stacks/{encode_path(name)}/env/validate",
-        params={"env": await client.resolve_environment_id(environment_id)}
+        params={"env": await client.resolve_environment_id(environment_id)},
     )
 
 async def get_stack_delete_preview(
     name: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
 ) -> dict:
     """Get a preview of what will be deleted when removing a stack."""
     name, ctx, environment_id = _normalize_stack_args(name, ctx, environment_id)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.get(
         f"/api/stacks/{encode_path(name)}/delete-preview",
         params={"env": await client.resolve_environment_id(environment_id)}
@@ -448,37 +440,43 @@ async def get_stack_delete_preview(
 
 async def adopt_stack(
     name: str,
-    ctx: Context = None,
+    compose_path: str,
+    ctx: Context | None = None,
     environment_id: int | None = None,
 ) -> dict:
-    """Adopt an existing unmanaged stack into Dockhand."""
-    name, ctx, environment_id = _normalize_stack_args(name, ctx, environment_id)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    """Adopt an existing unmanaged compose stack into Dockhand."""
+    if isinstance(name, int):
+        environment_id, name, compose_path, ctx = name, str(compose_path), str(ctx), environment_id
+    client = get_client(ctx)
+    env_id = await client.resolve_environment_id(environment_id)
     return await client.post(
-        f"/api/stacks/{encode_path(name)}/adopt",
-        params={"env": await client.resolve_environment_id(environment_id)}
+        "/api/stacks/adopt",
+        json={"stacks": [{"name": name, "composePath": compose_path}], "environmentId": env_id},
     )
 
 async def relocate_stack(
     name: str,
-    new_path: str,
-    ctx: Context = None,
+    old_dir: str,
+    new_compose_path: str,
+    ctx: Context | None = None,
+    new_env_path: str | None = None,
     environment_id: int | None = None,
 ) -> dict:
-    """Relocate a stack to a new path on the host."""
-    if isinstance(name, int):
-        environment_id, name, new_path, ctx = name, str(new_path), str(ctx), environment_id
-    client = ctx.request_context.lifespan_context["dockhand"]
+    """⚠️ DESTRUCTIVE: Relocate stack files from old_dir to new_compose_path (and optional new_env_path)."""
+    client = get_client(ctx)
+    body: dict[str, Any] = {"oldDir": old_dir, "newComposePath": new_compose_path}
+    if new_env_path is not None:
+        body["newEnvPath"] = new_env_path
     return await client.post(
         f"/api/stacks/{encode_path(name)}/relocate",
-        json={"newPath": new_path},
-        params={"env": await client.resolve_environment_id(environment_id)}
+        json=body,
+        params={"env": await client.resolve_environment_id(environment_id)},
     )
 
-async def get_stack_deploy_history(name: str, ctx: Context = None, environment_id: int | None = None) -> dict:
+async def get_stack_deploy_history(name: str, ctx: Context | None = None, environment_id: int | None = None) -> dict:
     """Get the deployment history runs for a stack."""
     name, ctx, environment_id = _normalize_stack_args(name, ctx, environment_id)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.get(
         f"/api/stacks/{encode_path(name)}/deploys",
         params={"env": await client.resolve_environment_id(environment_id)}
@@ -487,18 +485,17 @@ async def get_stack_deploy_history(name: str, ctx: Context = None, environment_i
 async def get_stack_deploy_log(
     name: str,
     run_id: int,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
     max_bytes: int = 20480,
-) -> dict:
+) -> dict | str:
     """Get the deployment log text for a specific stack deploy run with secret redaction (truncated to max_bytes, default 20KB)."""
     if isinstance(name, int) and not isinstance(name, bool):
         environment_id, name, run_id, ctx = name, str(run_id), int(ctx), environment_id
     max_bytes = validate_positive_int(max_bytes, "max_bytes", max_value=_MAX_DEPLOY_LOG_BYTES)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.get(
         f"/api/stacks/{encode_path(name)}/deploys/{encode_path(str(run_id))}/log",
-        params={"env": await client.resolve_environment_id(environment_id)}
     )
     if isinstance(data, dict):
         data = dict(data)
@@ -520,23 +517,23 @@ async def get_stack_deploy_log(
         return clipped
     return data
 
-async def get_stack_stats(environment_id: int | None = None, ctx: Context = None) -> list:
+async def get_stack_stats(environment_id: int | None = None, ctx: Context | None = None) -> list:
     """Return a CPU/memory/network/block-IO stats snapshot per compose stack in an environment."""
     if environment_id is not None and not isinstance(environment_id, int):
         ctx, environment_id = environment_id, None
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.get("/api/stack-stats", params={"env": await client.resolve_environment_id(environment_id)})
 
-async def get_stack_path_hints(name: str, ctx: Context = None, environment_id: int | None = None) -> dict:
+async def get_stack_path_hints(name: str, ctx: Context | None = None, environment_id: int | None = None) -> dict:
     """Return path hints (working directory and config file paths) extracted from a stack's Docker container labels."""
     name, ctx, environment_id = _normalize_stack_args(name, ctx, environment_id)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.get("/api/stacks/path-hints", params={"name": name, "env": await client.resolve_environment_id(environment_id)})
 
 
 async def convert_stack_to_git(
     name: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
     repository_id: int | None = None,
     url: str | None = None,
@@ -592,7 +589,7 @@ async def convert_stack_to_git(
         env_vars: Optional environment variable overrides (dicts with 'key', 'value', 'isSecret').
     """
     name, ctx, environment_id = _normalize_stack_args(name, ctx, environment_id)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     body: dict[str, Any] = {
         "branch": branch,
@@ -643,7 +640,7 @@ async def convert_stack_to_git(
 async def validate_stack_compose(
     name: str,
     compose: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
     env_vars: dict[str, str] | list[dict[str, Any]] | None = None,
 ) -> dict:
@@ -662,7 +659,7 @@ async def validate_stack_compose(
             }
         else:
             body["envVars"] = env_vars
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     return await client.post(
         f"/api/stacks/{encode_path(name.strip())}/validate",
@@ -671,21 +668,21 @@ async def validate_stack_compose(
     )
 
 
-async def scan_stacks(ctx: Context = None, path: str | None = None) -> dict | list:
+async def scan_stacks(ctx: Context | None = None, path: str | None = None) -> dict | list:
     """Scan a filesystem path (or all configured external paths) for compose stacks and report adoption/running status."""
     body: dict[str, Any] = {}
     if path is not None and path.strip():
         body["path"] = path.strip()
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post("/api/stacks/scan", json=body)
 
 
 async def list_stack_sources(
     environment_id: int | None = None,
-    ctx: Context = None,
+    ctx: Context | None = None,
 ) -> list | dict:
     """List stack source records (stored compose/env paths, source type, and env-var count)."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     return await client.get("/api/stacks/sources", params={"env": env_id})
 
@@ -700,7 +697,6 @@ def register_stack_tools(mcp: FastMCP) -> None:
     mcp.add_tool(update_stack_env)
     mcp.add_tool(update_stack_env_raw)
     mcp.add_tool(remove_stack_env_vars)
-    mcp.add_tool(check_stack_env_collisions)
     mcp.add_tool(validate_stack_env)
     mcp.add_tool(validate_stack_compose)
     mcp.add_tool(scan_stacks)

@@ -715,4 +715,275 @@ class TestClientEdgeCases:
                 assert login_route.call_count == 2
 
 
+class TestJobPollingAndClientDefects:
+    """Phase 1 TDD tests: job polling outcomes, download_bytes job support, SSE env error, malformed JSON, no-cookie redaction."""
+
+    @pytest.mark.asyncio
+    async def test_poll_job_done_error_cancelled_partial_batch_404_401_and_deadline(self, monkeypatch):
+        from dockhand_mcp.client import DockhandClient, DockhandAPIError
+
+        monkeypatch.setattr(DockhandClient, "JOB_POLL_INITIAL_INTERVAL", 0.001)
+        monkeypatch.setattr(DockhandClient, "JOB_POLL_MAX_INTERVAL", 0.002)
+
+        async with DockhandClient("http://dockhand.test", "admin", "secret") as client:
+            with respx.mock:
+                respx.post("http://dockhand.test/api/auth/login").mock(
+                    return_value=Response(200, json={"ok": True}, headers={"Set-Cookie": "sid=abc; Path=/"})
+                )
+
+                # 1. Mutation job: running -> 401 -> re-auth -> done (success)
+                respx.post("http://dockhand.test/api/stacks/web/deploy").mock(
+                    return_value=Response(200, json={"jobId": "job-ok"})
+                )
+                poll_ok = respx.get("http://dockhand.test/api/jobs/job-ok").mock(
+                    side_effect=[
+                        Response(200, json={"id": "job-ok", "status": "running", "lines": [], "result": None}),
+                        Response(401, text="Unauthorized"),
+                        Response(
+                            200,
+                            json={
+                                "id": "job-ok",
+                                "status": "done",
+                                "lines": [{"event": "progress", "data": {"line": "pulling..."}}],
+                                "result": {"success": True, "output": "deployed"},
+                            },
+                        ),
+                    ]
+                )
+                res_ok = await client.post_sse("/api/stacks/web/deploy")
+                assert res_ok["success"] is True
+                assert res_ok["output"] == "deployed"
+                assert poll_ok.call_count == 3
+
+                # 2. Job status == error -> success=False
+                respx.post("http://dockhand.test/api/stacks/web/down").mock(
+                    return_value=Response(200, json={"jobId": "job-err"})
+                )
+                respx.get("http://dockhand.test/api/jobs/job-err").mock(
+                    return_value=Response(
+                        200,
+                        json={
+                            "id": "job-err",
+                            "status": "error",
+                            "lines": [{"event": "error", "data": {"error": "compose failed"}}],
+                            "result": {"error": "compose failed"},
+                        },
+                    )
+                )
+                res_err = await client.post_sse("/api/stacks/web/down")
+                assert res_err["success"] is False
+
+                # 3. Cancelled job -> success=False
+                respx.post("http://dockhand.test/api/vulnerabilities/scan-all").mock(
+                    return_value=Response(200, json={"jobId": "job-cancel"})
+                )
+                respx.get("http://dockhand.test/api/jobs/job-cancel").mock(
+                    return_value=Response(
+                        200,
+                        json={
+                            "id": "job-cancel",
+                            "status": "done",
+                            "lines": [],
+                            "result": {"scanned": 1, "total": 5, "cancelled": True},
+                        },
+                    )
+                )
+                res_cancel = await client.post_sse("/api/vulnerabilities/scan-all")
+                assert res_cancel["success"] is False
+
+                # 4. Partial batch failure (summary.failed > 0) -> success=False
+                respx.post("http://dockhand.test/api/batch").mock(
+                    return_value=Response(200, json={"jobId": "job-batch"})
+                )
+                respx.get("http://dockhand.test/api/jobs/job-batch").mock(
+                    return_value=Response(
+                        200,
+                        json={
+                            "id": "job-batch",
+                            "status": "done",
+                            "lines": [],
+                            "result": {"type": "complete", "summary": {"total": 2, "success": 1, "failed": 1}},
+                        },
+                    )
+                )
+                res_batch = await client.post_sse("/api/batch", json={})
+                assert res_batch["success"] is False
+
+                # 5. Read job (GET): returns result unchanged, but {error} raises DockhandAPIError
+                respx.get("http://dockhand.test/api/backup/snapshots").mock(
+                    return_value=Response(200, json={"jobId": "job-read-ok"})
+                )
+                respx.get("http://dockhand.test/api/jobs/job-read-ok").mock(
+                    return_value=Response(
+                        200,
+                        json={"id": "job-read-ok", "status": "done", "lines": [], "result": [{"id": "snap1"}]},
+                    )
+                )
+                assert await client.get("/api/backup/snapshots") == [{"id": "snap1"}]
+
+                respx.get("http://dockhand.test/api/backup/snapshots").mock(
+                    return_value=Response(200, json={"jobId": "job-read-err"})
+                )
+                respx.get("http://dockhand.test/api/jobs/job-read-err").mock(
+                    return_value=Response(
+                        200,
+                        json={"id": "job-read-err", "status": "done", "lines": [], "result": {"error": "repo locked"}},
+                    )
+                )
+                with pytest.raises(DockhandAPIError, match="repo locked"):
+                    await client.get("/api/backup/snapshots")
+
+                # 6. 404 expired/missing job raises DockhandAPIError(404)
+                respx.post("http://dockhand.test/api/images/pull").mock(
+                    return_value=Response(200, json={"jobId": "job-404"})
+                )
+                respx.get("http://dockhand.test/api/jobs/job-404").mock(
+                    return_value=Response(404, json={"error": "Job not found"})
+                )
+                with pytest.raises(DockhandAPIError) as exc_404:
+                    await client.post("/api/images/pull", json={"image": "nginx"})
+                assert exc_404.value.status_code == 404
+
+                # 7. Deadline exceeded returns pending=True, success=False, never re-sends mutation
+                monkeypatch.setattr(DockhandClient, "JOB_POLL_DEADLINE_SECONDS", 0.005)
+                post_route = respx.post("http://dockhand.test/api/backup/restore").mock(
+                    return_value=Response(200, json={"jobId": "job-slow"})
+                )
+                respx.get("http://dockhand.test/api/jobs/job-slow").mock(
+                    return_value=Response(200, json={"id": "job-slow", "status": "running", "lines": [], "result": None})
+                )
+                res_pending = await client.post_sse("/api/backup/restore", json={})
+                assert res_pending == {"success": False, "pending": True, "jobId": "job-slow"}
+                assert post_route.call_count == 1
+
+                # 8. download_bytes polls jobResult JSON for snapshot dump inline preview
+                monkeypatch.setattr(DockhandClient, "JOB_POLL_DEADLINE_SECONDS", 5.0)
+                respx.get("http://dockhand.test/api/backup/snapshots/s1/dump").mock(
+                    return_value=Response(200, json={"jobId": "job-dump"})
+                )
+                respx.get("http://dockhand.test/api/jobs/job-dump").mock(
+                    return_value=Response(
+                        200,
+                        json={"id": "job-dump", "status": "done", "lines": [], "result": {"content": "hello world"}},
+                    )
+                )
+                raw, trunc, _ = await client.download_bytes("/api/backup/snapshots/s1/dump", max_bytes=1024)
+                assert trunc is False
+                assert b"hello world" in raw
+
+    @pytest.mark.asyncio
+    async def test_sse_env_error_malformed_json_and_login_no_cookie_redaction(self):
+        from dockhand_mcp.client import DockhandClient, DockhandAPIError, DockhandAuthError
+
+        async with DockhandClient("http://dockhand.test", api_token="tok") as client:
+            with respx.mock:
+                # _request_sse must honor X-Dockhand-Env-Error
+                respx.post("http://dockhand.test/api/stacks/web/deploy").mock(
+                    return_value=Response(
+                        200,
+                        text='data: {"success": true}\n\n',
+                        headers={"Content-Type": "text/event-stream", "X-Dockhand-Env-Error": "unreachable"},
+                    )
+                )
+                with pytest.raises(DockhandAPIError) as exc_env:
+                    await client.post_sse("/api/stacks/web/deploy")
+                assert exc_env.value.status_code == 503
+                assert "unreachable" in exc_env.value.detail
+
+                # Malformed JSON must raise redacted DockhandAPIError, not raw JSONDecodeError
+                respx.get("http://dockhand.test/api/bad-json").mock(
+                    return_value=Response(
+                        200,
+                        text='{"broken": DB_PASSWORD=supersecret',
+                        headers={"Content-Type": "application/json"},
+                    )
+                )
+                with pytest.raises(DockhandAPIError) as exc_bad:
+                    await client.get("/api/bad-json")
+                assert "supersecret" not in exc_bad.value.detail
+                assert "Malformed JSON" in exc_bad.value.detail
+
+                # No-cookie login error must redact response text
+        async with DockhandClient("http://dockhand.test", "admin", "secret") as login_client:
+            with respx.mock:
+                respx.post("http://dockhand.test/api/auth/login").mock(
+                    return_value=Response(200, text="DB_PASSWORD=leaked_login_pw")
+                )
+                with pytest.raises(DockhandAuthError) as exc_auth:
+                    await login_client.get("/api/health")
+                assert "leaked_login_pw" not in str(exc_auth.value)
+                assert "***REDACTED***" in str(exc_auth.value)
+
+    @pytest.mark.asyncio
+    async def test_job_normalization_and_download_edge_cases(self):
+        from dockhand_mcp.client import DockhandClient, DockhandAPIError
+
+        # Read job with status=error raises DockhandAPIError(500)
+        with pytest.raises(DockhandAPIError, match="disk full"):
+            DockhandClient._normalize_job_outcome(
+                {"status": "error", "result": {"error": "disk full"}, "lines": []},
+                "GET",
+                "/api/backup/snapshots",
+                is_read=True,
+            )
+
+        # Mutation job lines covering non-dict entry, success=False, type=error, cancelled, summary.failed, non-dict result
+        res_non_dict = DockhandClient._normalize_job_outcome(
+            {
+                "status": "done",
+                "lines": [
+                    "ignored-non-dict",
+                    {"event": "progress", "data": {"output": "step1", "success": False, "type": "error", "cancelled": True, "summary": {"failed": 1}}},
+                ],
+                "result": "raw-text-result",
+            },
+            "POST",
+            "/api/batch",
+            is_read=False,
+        )
+        assert res_non_dict["success"] is False
+        assert res_non_dict["result"] == "raw-text-result"
+        assert "step1" in res_non_dict["output"]
+
+        # Mutation job result dict with success=False and status=error
+        res_dict_fail = DockhandClient._normalize_job_outcome(
+            {"status": "done", "lines": [], "result": {"success": False, "status": "error"}},
+            "POST",
+            "/api/stacks/web/deploy",
+            is_read=False,
+        )
+        assert res_dict_fail["success"] is False
+
+        # Top-level job error preserved when result is None and lines are empty
+        res_top_err = DockhandClient._normalize_job_outcome(
+            {"status": "error", "error": "compose failed", "lines": [], "result": None},
+            "POST",
+            "/api/stacks/web/deploy",
+            is_read=False,
+        )
+        assert res_top_err["success"] is False
+        assert "compose failed" in res_top_err["output"]
+
+        async with DockhandClient("http://dockhand.test", api_token="tok") as client:
+            with respx.mock:
+                # download_bytes with invalid JSON Content-Type falls back to raw bytes
+                respx.get("http://dockhand.test/api/bad-dl").mock(
+                    return_value=Response(200, content=b"{invalid", headers={"Content-Type": "application/json"})
+                )
+                raw, trunc, _ = await client.download_bytes("/api/bad-dl", max_bytes=1024)
+                assert raw == b"{invalid"
+                assert trunc is False
+
+                # _poll_job with non-dict JSON payload raises 502
+                respx.post("http://dockhand.test/api/images/pull").mock(
+                    return_value=Response(200, json={"jobId": "job-list"})
+                )
+                respx.get("http://dockhand.test/api/jobs/job-list").mock(
+                    return_value=Response(200, json=["not-a-dict"])
+                )
+                with pytest.raises(DockhandAPIError) as exc_502:
+                    await client.post("/api/images/pull", json={"image": "nginx"})
+                assert exc_502.value.status_code == 502
+
+
 

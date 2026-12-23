@@ -22,7 +22,6 @@ EXPECTED_READ_ONLY = frozenset({
     "browse_dhi_catalog",
     "browse_volume",
     "check_self_update",
-    "check_stack_env_collisions",
     "diff_backup_snapshots",
     "dump_backup_snapshot_file",
     "get_activity",
@@ -64,6 +63,7 @@ EXPECTED_READ_ONLY = frozenset({
     "get_hawser_status",
     "get_host_info",
     "get_image_history",
+    "get_job",
     "get_language_preference",
     "get_minimum_release_age",
     "get_network",
@@ -143,18 +143,14 @@ EXPECTED_READ_ONLY = frozenset({
     "list_vulnerabilities",
     "review_git_stack",
     "search_registry",
-    "validate_stack_env",
 })
 
 EXPECTED_MUTATING_NON_DESTRUCTIVE = frozenset({
     "adopt_stack",
-    "assign_user_role",
     "attach_environment_notification",
     "check_container_updates",
     "clone_volume",
     "connect_container_to_network",
-    "convert_git_stack_to_local",
-    "convert_stack_to_git",
     "create_backup_config",
     "create_backup_destination",
     "create_container",
@@ -167,7 +163,6 @@ EXPECTED_MUTATING_NON_DESTRUCTIVE = frozenset({
     "create_notification",
     "create_registry",
     "create_role",
-    "create_schedule",
     "create_secret_provider",
     "create_stack",
     "create_tag",
@@ -185,7 +180,6 @@ EXPECTED_MUTATING_NON_DESTRUCTIVE = frozenset({
     "scan_all_vulnerabilities",
     "scan_image",
     "scan_stacks",
-    "set_auto_update",
     "set_container_scheduled_actions",
     "set_default_secret_provider",
     "set_environment_order",
@@ -199,7 +193,6 @@ EXPECTED_MUTATING_NON_DESTRUCTIVE = frozenset({
     "start_container",
     "start_stack",
     "sync_git_repository",
-    "sync_git_stack",
     "tag_image",
     "test_backup_destination",
     "test_environment",
@@ -216,35 +209,35 @@ EXPECTED_MUTATING_NON_DESTRUCTIVE = frozenset({
     "update_backup_config",
     "update_backup_destination",
     "update_config_set",
-    "update_environment",
     "update_environment_disk_warning",
     "update_environment_notification",
     "update_environment_remote_stacks_dir",
     "update_environment_report_settings",
     "update_environment_timezone",
     "update_environment_update_check_settings",
-    "update_general_settings",
     "update_git_credential",
     "update_git_repository",
     "update_git_stack",
     "update_registry",
-    "update_role",
     "update_scanner_settings",
     "update_schedule_settings",
     "update_secret_provider",
     "update_semver_settings",
     "update_tag",
     "update_theme_settings",
-    "update_user",
     "validate_stack_compose",
+    "validate_stack_env",
     "verify_backup_destination",
 })
 
 EXPECTED_DESTRUCTIVE = frozenset({
+    "assign_user_role",
     "batch_delete_backup_snapshots",
     "batch_update_containers",
     "chown_container_file",
     "clear_scanner_cache",
+    "convert_git_stack_to_local",
+    "convert_stack_to_git",
     "create_container_path",
     "delete_backup_config",
     "delete_backup_destination",
@@ -266,12 +259,12 @@ EXPECTED_DESTRUCTIVE = frozenset({
     "delete_schedule",
     "delete_schedule_execution",
     "delete_secret_provider",
-    "delete_snapshots",
     "delete_stack",
     "delete_tag",
     "delete_token",
     "delete_user",
     "delete_volume",
+    "deploy_git_repository",
     "deploy_git_stack",
     "deploy_stack",
     "disable_user_mfa",
@@ -304,22 +297,27 @@ EXPECTED_DESTRUCTIVE = frozenset({
     "run_backup_destination_task",
     "run_container_exec",
     "run_schedule",
+    "set_auto_update",
     "stop_backup_config",
     "stop_backup_restore",
     "stop_container",
     "stop_stack",
     "sync_and_deploy_git_stack",
+    "sync_git_stack",
     "trigger_environment_build_cache_prune",
     "trigger_environment_image_prune",
-    "trigger_git_webhook",
     "trigger_self_update",
     "update_container",
     "update_container_runtime",
+    "update_environment",
     "update_environment_build_cache_prune_settings",
     "update_environment_image_prune_settings",
+    "update_general_settings",
+    "update_role",
     "update_stack_compose",
     "update_stack_env",
     "update_stack_env_raw",
+    "update_user",
     "upload_container_file",
     "write_container_file_content",
 })
@@ -331,7 +329,7 @@ def test_exhaustive_tool_annotations_cover_all_298_tools():
     register_all_tools(mcp, read_only=False)
     tools = mcp._tool_manager._tools
 
-    assert len(tools) == 298
+    assert len(tools) == 296
     assert EXPECTED_READ_ONLY.isdisjoint(EXPECTED_MUTATING_NON_DESTRUCTIVE)
     assert EXPECTED_READ_ONLY.isdisjoint(EXPECTED_DESTRUCTIVE)
     assert EXPECTED_MUTATING_NON_DESTRUCTIVE.isdisjoint(EXPECTED_DESTRUCTIVE)
@@ -494,7 +492,12 @@ async def test_exact_request_bodies_kill_key_rename_mutants(mock_ctx):
         # git_credentials.py: 20
         r_gcred = router.post("/api/git/credentials").respond(200, json={"id": 1})
         await create_git_credential(name="gh", username="ross", password="pw", ctx=mock_ctx)
-        assert json.loads(r_gcred.calls.last.request.content) == {"name": "gh", "username": "ross", "password": "pw"}
+        assert json.loads(r_gcred.calls.last.request.content) == {
+            "name": "gh",
+            "authType": "password",
+            "username": "ross",
+            "password": "pw",
+        }
 
         # git_repositories.py: 39
         r_grepo = router.post("/api/git/repositories").respond(200, json={"id": 1})
@@ -513,7 +516,11 @@ async def test_exact_request_bodies_kill_key_rename_mutants(mock_ctx):
         # misc.py: 33, 187, 212
         r_notif = router.post("/api/notifications").respond(200, json={"id": 1})
         await create_notification(name="alerts", webhook_url="https://hooks.example.com/a", ctx=mock_ctx)
-        assert json.loads(r_notif.calls.last.request.content) == {"name": "alerts", "url": "https://hooks.example.com/a"}
+        assert json.loads(r_notif.calls.last.request.content) == {
+            "type": "apprise",
+            "name": "alerts",
+            "config": {"urls": ["https://hooks.example.com/a"]},
+        }
 
         r_tord = router.post("/api/preferences/tag-order").respond(200, json={"order": ["a", "b"]})
         await set_tag_order(order=["a", "b"], ctx=mock_ctx)
@@ -530,9 +537,7 @@ async def test_exact_request_bodies_kill_key_rename_mutants(mock_ctx):
         # registries.py: 59, 61
         r_reg = router.post("/api/registries").respond(200, json={"id": 1})
         await create_registry(
-            environment_id=1,
             name="ghcr",
-            registry_type="ghcr",
             url="https://ghcr.io",
             username="u1",
             password="p1",
@@ -540,8 +545,8 @@ async def test_exact_request_bodies_kill_key_rename_mutants(mock_ctx):
         )
         assert json.loads(r_reg.calls.last.request.content) == {
             "name": "ghcr",
-            "type": "ghcr",
             "url": "https://ghcr.io",
+            "isDefault": False,
             "username": "u1",
             "password": "p1",
         }
@@ -740,7 +745,7 @@ async def test_planted_response_secrets_kill_redaction_mutants(mock_ctx):
         router.put("/api/users/9").respond(
             200, json={"id": 9, "username": "alice", "password": "usr_84"}
         )
-        res_u84 = await update_user(user_id=9, role="admin", ctx=mock_ctx)
+        res_u84 = await update_user(user_id=9, is_admin=True, ctx=mock_ctx)
         assert "usr_84" not in json.dumps(res_u84)
 
         # volumes.py: 86, 107
@@ -755,3 +760,15 @@ async def test_planted_response_secrets_kill_redaction_mutants(mock_ctx):
         )
         res_v107 = await get_volume(volume_name="data", environment_id=1, ctx=mock_ctx)
         assert "vol_107" not in json.dumps(res_v107)
+
+
+def test_unknown_mutating_tool_defaults_to_destructive():
+    """Fail-safe: any unknown non-read-only tool must default to destructiveHint=True."""
+    from dockhand_mcp.tools import get_tool_annotations, is_destructive_tool
+
+    assert is_destructive_tool("get_anything") is False
+    assert is_destructive_tool("brand_new_unknown_mutator") is True
+    ann = get_tool_annotations("brand_new_unknown_mutator")
+    assert ann.readOnlyHint is False
+    assert ann.destructiveHint is True
+

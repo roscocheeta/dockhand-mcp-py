@@ -120,6 +120,30 @@ class FakeDockhandServer:
             return False
         return request.cookies.get("connect.sid") == self.active_cookie_value
 
+    async def _manifest_fallback(self, request: Request) -> Response:
+        """Manifest-backed fallback handler validating unknown routes against upstream_manifest.json."""
+        if not self._is_authorized(request):
+            return JSONResponse({"error": "Unauthorized"}, status_code=401)
+        from tests.test_upstream_contract import ManifestRouter, load_manifest
+
+        if not hasattr(self, "_manifest_router"):
+            self._manifest_router = ManifestRouter(load_manifest())
+        body = await request.body()
+        import httpx as _httpx
+
+        req = _httpx.Request(
+            request.method,
+            str(request.url),
+            headers=dict(request.headers),
+            content=body,
+        )
+        resp = self._manifest_router.handle_request(req)
+        return Response(
+            content=resp.content,
+            status_code=resp.status_code,
+            media_type=resp.headers.get("content-type", "application/json"),
+        )
+
     def _build_app(self) -> Starlette:
         async def login(request: Request) -> Response:
             body = await request.json()
@@ -336,6 +360,17 @@ class FakeDockhandServer:
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
             return JSONResponse({"updateAvailable": False, "currentVersion": "1.0.62"})
 
+        async def get_job_status(request: Request) -> Response:
+            if not self._is_authorized(request):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            jid = request.path_params["jid"]
+            return JSONResponse({
+                "id": jid,
+                "status": "done",
+                "lines": [{"event": "result", "data": {"success": True}}],
+                "result": {"success": True, "reclaimed": 1024},
+            })
+
         async def user_mfa(request: Request) -> Response:
             if not self._is_authorized(request):
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
@@ -377,8 +412,10 @@ class FakeDockhandServer:
                 Route("/api/system/disk", system_disk, methods=["GET"]),
                 Route("/api/self-update/check", self_update_check, methods=["GET"]),
                 Route("/api/users/{id:int}/mfa", user_mfa, methods=["POST"]),
+                Route("/api/jobs/{jid}", get_job_status, methods=["GET"]),
                 Route("/api/redirect-test", redirect_endpoint, methods=["GET"]),
                 Route("/api/changelog", changelog, methods=["GET"]),
+                Route("/api/{rest:path}", self._manifest_fallback, methods=["GET", "POST", "PUT", "PATCH", "DELETE"]),
             ]
         )
 

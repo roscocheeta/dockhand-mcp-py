@@ -54,7 +54,7 @@ async def test_real_stdio_subprocess_full_lifecycle_and_utf8():
 
                 tools_resp = await session.list_tools()
                 tool_names = {t.name for t in tools_resp.tools}
-                assert len(tool_names) == 298
+                assert len(tool_names) == 296
                 assert "prune_build_cache" in tool_names
                 assert "get_environment_build_cache_prune_settings" in tool_names
                 assert "export_vulnerabilities" in tool_names
@@ -129,10 +129,12 @@ async def test_real_stdio_subprocess_full_lifecycle_and_utf8():
                 started = await session.call_tool("start_container", {"container_id": "c1"})
                 assert started.isError is False
 
-                # 10. prune_build_cache JSON jobId response (v1.0.60)
+                # 10. prune_build_cache JSON jobId response -> polled to completion
                 pruned = await session.call_tool("prune_build_cache", {"all": True, "reserved_space": "1g"})
                 assert pruned.isError is False
-                assert json.loads(pruned.content[0].text)["jobId"] == "prune-job-001"
+                pruned_data = json.loads(pruned.content[0].text)
+                assert pruned_data["success"] is True
+                assert pruned_data["reclaimed"] == 1024
 
                 # 11. X-Dockhand-Env-Error: unreachable surfaces explicit error instead of empty list
                 unreach = await session.call_tool("list_containers", {"environment_id": 99})

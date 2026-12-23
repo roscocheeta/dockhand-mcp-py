@@ -1,0 +1,6970 @@
+{
+  "dockhand_version": "v1.0.62",
+  "source_commit": "1c89d45c95df0757e4c00d547175b2b707fb96a8",
+  "route_count": 424,
+  "routes": [
+    {
+      "method": "GET",
+      "route": "/api/activity",
+      "required_query": [],
+      "optional_query": [
+        "actions",
+        "containerId",
+        "containerName",
+        "environmentId",
+        "fromDate",
+        "labels",
+        "limit",
+        "offset",
+        "toDate"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/activity",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/activity/containers",
+      "required_query": [],
+      "optional_query": [
+        "environment_id"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/activity/events",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "GET",
+      "route": "/api/activity/stats",
+      "required_query": [],
+      "optional_query": [
+        "environment_id"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/audit",
+      "required_query": [],
+      "optional_query": [
+        "action",
+        "actions",
+        "entityType",
+        "entityTypes",
+        "environmentId",
+        "fromDate",
+        "labels",
+        "limit",
+        "offset",
+        "toDate",
+        "username",
+        "usernames"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/audit/events",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "GET",
+      "route": "/api/audit/export",
+      "required_query": [],
+      "optional_query": [
+        "action",
+        "entityType",
+        "environmentId",
+        "format",
+        "fromDate",
+        "toDate",
+        "username"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/audit/users",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/auth/ldap",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/auth/ldap",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "baseDn",
+        "name",
+        "serverUrl"
+      ],
+      "optional_body": [
+        "adminGroup",
+        "bindDn",
+        "bindPassword",
+        "displayNameAttribute",
+        "emailAttribute",
+        "enabled",
+        "groupBaseDn",
+        "groupFilter",
+        "roleMappings",
+        "tlsCa",
+        "tlsEnabled",
+        "userFilter",
+        "usernameAttribute"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/auth/ldap/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/auth/ldap/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "adminGroup",
+        "baseDn",
+        "bindDn",
+        "bindPassword",
+        "displayNameAttribute",
+        "emailAttribute",
+        "enabled",
+        "groupBaseDn",
+        "groupFilter",
+        "name",
+        "roleMappings",
+        "serverUrl",
+        "tlsCa",
+        "tlsEnabled",
+        "userFilter",
+        "usernameAttribute"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/auth/ldap/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/auth/ldap/[id]/test",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/auth/login",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "password",
+        "username"
+      ],
+      "optional_body": [
+        "mfaToken",
+        "provider"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/auth/logout",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/auth/oidc",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/auth/oidc",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "clientId",
+        "clientSecret",
+        "issuerUrl",
+        "name",
+        "redirectUri"
+      ],
+      "optional_body": [
+        "adminClaim",
+        "adminValue",
+        "displayNameClaim",
+        "emailClaim",
+        "enabled",
+        "roleMappings",
+        "roleMappingsClaim",
+        "scopes",
+        "usernameClaim"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/auth/oidc/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/auth/oidc/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "adminClaim",
+        "adminValue",
+        "clientId",
+        "clientSecret",
+        "displayNameClaim",
+        "emailClaim",
+        "enabled",
+        "issuerUrl",
+        "name",
+        "redirectUri",
+        "roleMappings",
+        "roleMappingsClaim",
+        "scopes",
+        "usernameClaim"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/auth/oidc/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/auth/oidc/[id]/initiate",
+      "required_query": [],
+      "optional_query": [
+        "redirect"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/auth/oidc/[id]/initiate",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "redirect"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/auth/oidc/[id]/test",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/auth/oidc/backchannel-logout",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "logout_token"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "multipart/form-data"
+    },
+    {
+      "method": "GET",
+      "route": "/api/auth/oidc/callback",
+      "required_query": [],
+      "optional_query": [
+        "code",
+        "error",
+        "error_description",
+        "state"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/auth/passkeys/login/options",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/auth/passkeys/login/verify",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "ceremonyId",
+        "response"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/auth/passkeys/register/options",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "name"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/auth/passkeys/register/verify",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "ceremonyId",
+        "response"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/auth/providers",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/auth/session",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/auth/settings",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/auth/settings",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "authEnabled",
+        "defaultProvider",
+        "passkeysEnabled",
+        "sessionTimeout"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/auth/tokens",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/auth/tokens",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "name"
+      ],
+      "optional_body": [
+        "expiresAt",
+        "password"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/auth/tokens/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/auto-update",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/auto-update/[containerName]",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/auto-update/[containerName]",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [
+        "cronExpression",
+        "cron_expression",
+        "enabled",
+        "vulnerabilityCriteria",
+        "vulnerability_criteria"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/auto-update/[containerName]",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/backup/configs",
+      "required_query": [],
+      "optional_query": [
+        "env",
+        "target",
+        "type"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/backup/configs",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "destinationId",
+        "targetName"
+      ],
+      "optional_body": [
+        "allVolumes",
+        "enabled",
+        "environmentId",
+        "options",
+        "retention",
+        "schedule",
+        "selectedVolumes",
+        "stopBeforeBackup",
+        "tags",
+        "type"
+      ],
+      "allows_arbitrary_body": true,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/backup/configs/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/backup/configs/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "allVolumes",
+        "destinationId",
+        "enabled",
+        "options",
+        "retention",
+        "schedule",
+        "selectedVolumes",
+        "stopBeforeBackup",
+        "tags"
+      ],
+      "allows_arbitrary_body": true,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/backup/configs/[id]",
+      "required_query": [],
+      "optional_query": [
+        "deleteSnapshots"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/backup/configs/[id]/run",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": true,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "POST",
+      "route": "/api/backup/configs/[id]/stop",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/backup/destinations",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/backup/destinations",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "name",
+        "password",
+        "repository"
+      ],
+      "optional_body": [
+        "backupFlags",
+        "cacert",
+        "envVars",
+        "flags",
+        "hostPath",
+        "policies",
+        "restoreFlags",
+        "sshKnownHosts",
+        "sshPrivateKey",
+        "tlsClientCert"
+      ],
+      "allows_arbitrary_body": true,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/backup/destinations/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/backup/destinations/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "backupFlags",
+        "cacert",
+        "envVars",
+        "flags",
+        "hostPath",
+        "name",
+        "password",
+        "policies",
+        "repository",
+        "restoreFlags",
+        "sshKnownHosts",
+        "sshPrivateKey",
+        "tlsClientCert"
+      ],
+      "allows_arbitrary_body": true,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/backup/destinations/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/backup/destinations/[id]/init",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/backup/destinations/[id]/rotate-key",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "currentPassword",
+        "newPassword"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/backup/destinations/[id]/task",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "task"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": true,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "POST",
+      "route": "/api/backup/destinations/[id]/test",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/backup/destinations/[id]/verify",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "dataSubset"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": true,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "POST",
+      "route": "/api/backup/destinations/test",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "cacert",
+        "destinationId",
+        "envVars",
+        "password",
+        "repository",
+        "sshKnownHosts",
+        "sshPrivateKey",
+        "tlsClientCert"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/backup/instance",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/backup/restore",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "destinationId",
+        "snapshotId"
+      ],
+      "optional_body": [
+        "confirmOverwrite",
+        "environmentId",
+        "keepGitLink",
+        "mode",
+        "postRestore",
+        "restoreSecrets",
+        "skipStackFiles",
+        "targetName",
+        "targetPath",
+        "targetType",
+        "volumeDestinations",
+        "volumes"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": true,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "POST",
+      "route": "/api/backup/restore/preview",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "destinationId",
+        "snapshotId"
+      ],
+      "optional_body": [
+        "environmentId",
+        "includeTargets",
+        "mergeStackFiles",
+        "mode",
+        "postRestore",
+        "skipStackFiles",
+        "targetEnvId",
+        "targetName",
+        "targetPath",
+        "targetType",
+        "volumeDestinations",
+        "volumes"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/backup/restore/stop",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "environmentId",
+        "snapshotId"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/backup/snapshots",
+      "required_query": [],
+      "optional_query": [
+        "allDestinations",
+        "configId",
+        "destinationId"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/backup/snapshots/[id]",
+      "required_query": [
+        "destinationId"
+      ],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/backup/snapshots/[id]/browse",
+      "required_query": [],
+      "optional_query": [
+        "destinationId",
+        "env",
+        "path"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/backup/snapshots/[id]/dump",
+      "required_query": [],
+      "optional_query": [
+        "destinationId",
+        "download",
+        "path",
+        "type"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/octet-stream"
+    },
+    {
+      "method": "GET",
+      "route": "/api/backup/snapshots/[id]/metadata",
+      "required_query": [],
+      "optional_query": [
+        "destinationId"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/backup/snapshots/batch-delete",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "destinationId",
+        "snapshotIds"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/backup/snapshots/diff",
+      "required_query": [],
+      "optional_query": [
+        "destinationId",
+        "snapshotA",
+        "snapshotB"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/backup/stack-dir-listing",
+      "required_query": [
+        "target"
+      ],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/backup/stack-path",
+      "required_query": [
+        "target"
+      ],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/batch",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [
+        "entityType",
+        "items",
+        "operation"
+      ],
+      "optional_body": [
+        "options"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": true,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/changelog",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/config-sets",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/config-sets",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "name"
+      ],
+      "optional_body": [
+        "description",
+        "envVars",
+        "labels",
+        "networkMode",
+        "ports",
+        "restartPolicy",
+        "volumes"
+      ],
+      "allows_arbitrary_body": true,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/config-sets/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/config-sets/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "description",
+        "envVars",
+        "labels",
+        "name",
+        "networkMode",
+        "ports",
+        "restartPolicy",
+        "volumes"
+      ],
+      "allows_arbitrary_body": true,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/config-sets/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/container-events",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "GET",
+      "route": "/api/container-icons",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/container-icons/[name]",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/container-icons/[name]",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [
+        "icon",
+        "image"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/container-icons/[name]",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/container-tags",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/container-tags/[name]",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/container-tags/[name]",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [
+        "tagIds"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/containers",
+      "required_query": [],
+      "optional_query": [
+        "all",
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": true,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/containers",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [
+        "image",
+        "name"
+      ],
+      "optional_body": [
+        "additionalNetworks",
+        "cmd",
+        "entrypoint",
+        "env",
+        "labels",
+        "networkAliases",
+        "networkIpv4Address",
+        "networkIpv6Address",
+        "networkMode",
+        "ports",
+        "restartMaxRetries",
+        "restartPolicy",
+        "startAfterCreate",
+        "volumeBinds",
+        "volumes",
+        "workingDir"
+      ],
+      "allows_arbitrary_body": true,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/containers/[id]",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/containers/[id]",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [
+        "force"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/containers/[id]/compose",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/containers/[id]/exec",
+      "required_query": [
+        "envId"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "shell",
+        "user"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/containers/[id]/exec/run",
+      "required_query": [
+        "envId"
+      ],
+      "optional_query": [],
+      "required_body": [
+        "cmd"
+      ],
+      "optional_body": [
+        "user",
+        "workingDir"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/containers/[id]/files",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [
+        "path",
+        "simpleLs"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/containers/[id]/files/chmod",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [],
+      "required_body": [
+        "mode",
+        "path"
+      ],
+      "optional_body": [
+        "recursive"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/containers/[id]/files/chown",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [],
+      "required_body": [
+        "owner",
+        "path"
+      ],
+      "optional_body": [
+        "recursive"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/containers/[id]/files/content",
+      "required_query": [
+        "env",
+        "path"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/containers/[id]/files/content",
+      "required_query": [
+        "env",
+        "path"
+      ],
+      "optional_query": [],
+      "required_body": [
+        "content"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/containers/[id]/files/create",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [],
+      "required_body": [
+        "path",
+        "type"
+      ],
+      "optional_body": [
+        "owner"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/containers/[id]/files/delete",
+      "required_query": [
+        "env",
+        "path"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/containers/[id]/files/download",
+      "required_query": [
+        "env",
+        "path"
+      ],
+      "optional_query": [
+        "format"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/octet-stream"
+    },
+    {
+      "method": "POST",
+      "route": "/api/containers/[id]/files/rename",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [],
+      "required_body": [
+        "newPath",
+        "oldPath"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/containers/[id]/files/upload",
+      "required_query": [
+        "env",
+        "path"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "multipart/form-data"
+    },
+    {
+      "method": "GET",
+      "route": "/api/containers/[id]/inspect",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/containers/[id]/logs",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [
+        "since",
+        "tail",
+        "until"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/containers/[id]/logs/stream",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [
+        "since",
+        "tail",
+        "until"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "POST",
+      "route": "/api/containers/[id]/pause",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/containers/[id]/rename",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [],
+      "required_body": [
+        "name"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/containers/[id]/restart",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/containers/[id]/shells",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/containers/[id]/start",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/containers/[id]/stats",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/containers/[id]/stop",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/containers/[id]/top",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/containers/[id]/unpause",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/containers/[id]/update",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "image",
+        "name",
+        "networkIpv4Address",
+        "networkIpv6Address",
+        "repullImage",
+        "startAfterUpdate"
+      ],
+      "allows_arbitrary_body": true,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/containers/[id]/update-runtime",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [
+        "BlkioDeviceReadBps",
+        "BlkioDeviceReadIOps",
+        "BlkioDeviceWriteBps",
+        "BlkioDeviceWriteIOps",
+        "BlkioWeight",
+        "BlkioWeightDevice",
+        "CpuPeriod",
+        "CpuQuota",
+        "CpuRealtimePeriod",
+        "CpuRealtimeRuntime",
+        "CpuShares",
+        "CpusetCpus",
+        "CpusetMems",
+        "KernelMemory",
+        "Memory",
+        "MemoryReservation",
+        "MemorySwap",
+        "MemorySwappiness",
+        "NanoCpus",
+        "PidsLimit",
+        "RestartPolicy"
+      ],
+      "allows_arbitrary_body": true,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/containers/[id]/version-notes",
+      "required_query": [
+        "env",
+        "versions"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/containers/batch-update",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [],
+      "required_body": [
+        "containerIds"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/containers/batch-update-stream",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [],
+      "required_body": [
+        "containerIds"
+      ],
+      "optional_body": [
+        "id",
+        "message",
+        "progress",
+        "status",
+        "vulnerabilityCriteria"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": true,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/containers/check-updates",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "POST",
+      "route": "/api/containers/check-updates",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": true,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "GET",
+      "route": "/api/containers/pending-updates",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/containers/pending-updates",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [
+        "containerId"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/containers/sizes",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/containers/stats",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [
+        "debug"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/containers/stats/stream",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "GET",
+      "route": "/api/dashboard/preferences",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/dashboard/preferences",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "gridLayout",
+        "locked",
+        "viewMode"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/dashboard/stats",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/dashboard/stats/stream",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "GET",
+      "route": "/api/debug/memory",
+      "required_query": [],
+      "optional_query": [
+        "gc"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/dependencies",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/docs",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/environments",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/environments",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "name"
+      ],
+      "optional_body": [
+        "collectActivity",
+        "collectMetrics",
+        "connectionType",
+        "hawserToken",
+        "highlightChanges",
+        "host",
+        "icon",
+        "labels",
+        "port",
+        "protocol",
+        "publicIp",
+        "socketPath",
+        "tlsCa",
+        "tlsCert",
+        "tlsKey",
+        "tlsSkipVerify"
+      ],
+      "allows_arbitrary_body": true,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/environments/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/environments/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "collectActivity",
+        "collectMetrics",
+        "connectionType",
+        "hawserToken",
+        "highlightChanges",
+        "host",
+        "icon",
+        "labels",
+        "name",
+        "port",
+        "protocol",
+        "publicIp",
+        "socketPath",
+        "tlsCa",
+        "tlsCert",
+        "tlsKey",
+        "tlsSkipVerify"
+      ],
+      "allows_arbitrary_body": true,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/environments/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/environments/[id]/build-cache-prune",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/environments/[id]/build-cache-prune",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "cronExpression",
+        "enabled",
+        "pruneMode",
+        "reservedSpace",
+        "until"
+      ],
+      "allows_arbitrary_body": true,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/environments/[id]/build-cache-prune",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": true,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/environments/[id]/disk-warning",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/environments/[id]/disk-warning",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "enabled",
+        "mode",
+        "threshold",
+        "thresholdGb"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/environments/[id]/icon",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/environments/[id]/icon",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "image"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/environments/[id]/icon",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/environments/[id]/image-prune",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/environments/[id]/image-prune",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "cronExpression",
+        "enabled",
+        "pruneMode"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/environments/[id]/image-prune",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": true,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/environments/[id]/notifications",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/environments/[id]/notifications",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "notificationId"
+      ],
+      "optional_body": [
+        "enabled",
+        "eventTypes"
+      ],
+      "allows_arbitrary_body": true,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/environments/[id]/notifications/[notificationId]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/environments/[id]/notifications/[notificationId]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "enabled",
+        "eventTypes"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/environments/[id]/notifications/[notificationId]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/environments/[id]/remote-stacks-dir",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/environments/[id]/remote-stacks-dir",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "remoteStacksDir"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/environments/[id]/report",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/environments/[id]/report",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "cron",
+        "enabled",
+        "format",
+        "notificationId"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/environments/[id]/test",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/environments/[id]/timezone",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/environments/[id]/timezone",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "timezone"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/environments/[id]/update-check",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/environments/[id]/update-check",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "autoUpdate",
+        "cron",
+        "enabled",
+        "minimumReleaseAgeHours",
+        "minimumReleaseAgeOverride",
+        "vulnerabilityCriteria"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/environments/detect-socket",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/environments/report",
+      "required_query": [],
+      "optional_query": [
+        "env",
+        "format"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/environments/test",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "connectionType"
+      ],
+      "optional_body": [
+        "environmentId",
+        "hawserToken",
+        "host",
+        "port",
+        "protocol",
+        "socketPath",
+        "tlsCa",
+        "tlsCert",
+        "tlsKey",
+        "tlsSkipVerify"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/events",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "GET",
+      "route": "/api/exposure-status",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/exposure-status",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/git/branches",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "credentialId",
+        "repositoryId",
+        "url"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/git/credentials",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/git/credentials",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "name"
+      ],
+      "optional_body": [
+        "authType",
+        "password",
+        "sshPassphrase",
+        "sshPrivateKey",
+        "username"
+      ],
+      "allows_arbitrary_body": true,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/git/credentials/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/git/credentials/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "authType",
+        "name",
+        "password",
+        "sshPassphrase",
+        "sshPrivateKey",
+        "username"
+      ],
+      "allows_arbitrary_body": true,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/git/credentials/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/git/preview-env",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "composePath"
+      ],
+      "optional_body": [
+        "branch",
+        "credentialId",
+        "envFilePath",
+        "repositoryId",
+        "sources",
+        "url",
+        "vars"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/git/repositories",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/git/repositories",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "name",
+        "url"
+      ],
+      "optional_body": [
+        "branch",
+        "credentialId"
+      ],
+      "allows_arbitrary_body": true,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/git/repositories/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/git/repositories/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "branch",
+        "credentialId",
+        "name",
+        "url"
+      ],
+      "allows_arbitrary_body": true,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/git/repositories/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/git/repositories/[id]/deploy",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/git/repositories/[id]/sync",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/git/repositories/[id]/sync",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/git/repositories/[id]/test",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/git/repositories/test",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "url"
+      ],
+      "optional_body": [
+        "branch",
+        "credentialId"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/git/stacks",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/git/stacks",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "stackName"
+      ],
+      "optional_body": [
+        "autoUpdate",
+        "autoUpdateCron",
+        "autoUpdateSchedule",
+        "branch",
+        "buildOnDeploy",
+        "composePath",
+        "contextDir",
+        "credentialId",
+        "deployNow",
+        "envFilePath",
+        "envVars",
+        "environmentId",
+        "forceRedeploy",
+        "noBuildCache",
+        "repoName",
+        "repositoryId",
+        "repullImages",
+        "secretProviderId",
+        "takeOverExternalStack",
+        "url",
+        "webhookEnabled",
+        "webhookSecret"
+      ],
+      "allows_arbitrary_body": true,
+      "uses_jobs": true,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "GET",
+      "route": "/api/git/stacks/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/git/stacks/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "autoUpdate",
+        "autoUpdateCron",
+        "autoUpdateSchedule",
+        "branch",
+        "buildOnDeploy",
+        "composePath",
+        "contextDir",
+        "deployNow",
+        "envFilePath",
+        "envVars",
+        "forceRedeploy",
+        "noBuildCache",
+        "repullImages",
+        "secretProviderId",
+        "stackName",
+        "webhookEnabled",
+        "webhookSecret"
+      ],
+      "allows_arbitrary_body": true,
+      "uses_jobs": true,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/git/stacks/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/git/stacks/[id]/deploy",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": true,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "POST",
+      "route": "/api/git/stacks/[id]/deploy-stream",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "expectedCommit"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": true,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/git/stacks/[id]/detach",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/git/stacks/[id]/env-files",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/git/stacks/[id]/env-files",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "path"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/git/stacks/[id]/review",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/git/stacks/[id]/sync",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/git/stacks/[id]/test",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/git/stacks/[id]/webhook",
+      "required_query": [],
+      "optional_query": [
+        "secret"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/git/stacks/[id]/webhook",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/git/webhook/[id]",
+      "required_query": [],
+      "optional_query": [
+        "secret"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/git/webhook/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "ref"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/hawser/connect",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/hawser/connect",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/hawser/tokens",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/hawser/tokens",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "environmentId",
+        "name"
+      ],
+      "optional_body": [
+        "expiresAt",
+        "rawToken"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/hawser/tokens",
+      "required_query": [
+        "id"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/health",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/health/database",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/host",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/icons/selfhst-manifest",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/icons/selfhst/[ref]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/icons/selfhst/batch",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "refs"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/images",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": true,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/images/[id]",
+      "required_query": [],
+      "optional_query": [
+        "env",
+        "force"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/images/[id]/export",
+      "required_query": [],
+      "optional_query": [
+        "compress",
+        "env",
+        "tag"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/images/[id]/history",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/images/[id]/tag",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [
+        "repo"
+      ],
+      "optional_body": [
+        "tag"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/images/load",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [
+        "stream"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/images/pull",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [
+        "image"
+      ],
+      "optional_body": [
+        "scanAfterPull"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": true,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "POST",
+      "route": "/api/images/push",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [
+        "imageId",
+        "registryId"
+      ],
+      "optional_body": [
+        "imageName",
+        "newTag"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": true,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/images/scan",
+      "required_query": [
+        "image"
+      ],
+      "optional_query": [
+        "env",
+        "scanner"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/images/scan",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [
+        "imageName"
+      ],
+      "optional_body": [
+        "scanner"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": true,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "GET",
+      "route": "/api/images/scan/export",
+      "required_query": [
+        "imageId"
+      ],
+      "optional_query": [
+        "env",
+        "format",
+        "image"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/jobs/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/jobs/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/labels",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/labels",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "action"
+      ],
+      "optional_body": [
+        "color",
+        "environmentIds",
+        "label",
+        "newLabel",
+        "oldLabel"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/legal/license",
+      "required_query": [],
+      "optional_query": [
+        "format"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "text/plain"
+    },
+    {
+      "method": "GET",
+      "route": "/api/legal/privacy",
+      "required_query": [],
+      "optional_query": [
+        "format"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "text/plain"
+    },
+    {
+      "method": "GET",
+      "route": "/api/license",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/license",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "key",
+        "name"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/license",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/logs/merged",
+      "required_query": [
+        "containers"
+      ],
+      "optional_query": [
+        "env",
+        "since",
+        "tail",
+        "until"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "GET",
+      "route": "/api/networks",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/networks",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [
+        "name"
+      ],
+      "optional_body": [
+        "attachable",
+        "driver",
+        "enableIPv6",
+        "ingress",
+        "internal",
+        "ipam",
+        "labels",
+        "options"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/networks/[id]",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/networks/[id]",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/networks/[id]/connect",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [
+        "containerId"
+      ],
+      "optional_body": [
+        "containerName"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/networks/[id]/disconnect",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [
+        "containerId"
+      ],
+      "optional_body": [
+        "containerName",
+        "force"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/networks/[id]/inspect",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/notifications",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/notifications",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "name",
+        "type"
+      ],
+      "optional_body": [
+        "config",
+        "enabled",
+        "eventTypes",
+        "event_types"
+      ],
+      "allows_arbitrary_body": true,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/notifications/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/notifications/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "config",
+        "enabled",
+        "eventTypes",
+        "event_types",
+        "name"
+      ],
+      "allows_arbitrary_body": true,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/notifications/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/notifications/[id]/test",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/notifications/test",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "type"
+      ],
+      "optional_body": [
+        "config",
+        "name"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/notifications/trigger-test",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/notifications/trigger-test",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "eventType"
+      ],
+      "optional_body": [
+        "environmentId",
+        "message",
+        "payload",
+        "title",
+        "type"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/preferences/environment-order",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/preferences/environment-order",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "order"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/preferences/environment-order",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/preferences/favorite-groups",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/preferences/favorite-groups",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "action",
+        "environmentId"
+      ],
+      "optional_body": [
+        "containers",
+        "groups",
+        "name",
+        "newName"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/preferences/favorites",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/preferences/favorites",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "action",
+        "environmentId"
+      ],
+      "optional_body": [
+        "containerName",
+        "favorites"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/preferences/grid",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/preferences/grid",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "gridId"
+      ],
+      "optional_body": [
+        "columns"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/preferences/grid",
+      "required_query": [],
+      "optional_query": [
+        "gridId"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/preferences/language",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/preferences/language",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "language"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/preferences/sidebar",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/preferences/sidebar",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "hidden",
+        "order"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/preferences/sidebar",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/preferences/tag-order",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/preferences/tag-order",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "order"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/preferences/tag-order",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/profile",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/profile",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "currentPassword",
+        "displayName",
+        "email",
+        "newPassword"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/profile/avatar",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "avatar"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/profile/avatar",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/profile/passkeys",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/profile/passkeys/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/profile/preferences",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/profile/preferences",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "actionIconSize",
+        "animateIcons",
+        "coloredActionButtons",
+        "darkTheme",
+        "editorFont",
+        "editorIndentGuides",
+        "editorTheme",
+        "font",
+        "fontSize",
+        "gridFontSize",
+        "lightTheme",
+        "terminalFont"
+      ],
+      "allows_arbitrary_body": true,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/prune/all",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/prune/build-cache",
+      "required_query": [],
+      "optional_query": [
+        "all",
+        "env",
+        "reserved-space",
+        "until"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": true,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "POST",
+      "route": "/api/prune/containers",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/prune/images",
+      "required_query": [],
+      "optional_query": [
+        "dangling",
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": true,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "POST",
+      "route": "/api/prune/networks",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/prune/volumes",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/registries",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/registries",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "name",
+        "url"
+      ],
+      "optional_body": [
+        "isDefault",
+        "password",
+        "username"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/registries/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/registries/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "isDefault",
+        "name",
+        "password",
+        "url",
+        "username"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/registries/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/registries/[id]/default",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/registries/test",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "password",
+        "registryId",
+        "url",
+        "username"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/registry/catalog",
+      "required_query": [
+        "registry"
+      ],
+      "optional_query": [
+        "last"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/registry/dhi/catalog",
+      "required_query": [
+        "registry"
+      ],
+      "optional_query": [
+        "category",
+        "from",
+        "query",
+        "size"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/registry/dhi/categories",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/registry/dhi/included",
+      "required_query": [
+        "registry",
+        "repo",
+        "tag"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/registry/image",
+      "required_query": [
+        "image",
+        "registry",
+        "tag"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/registry/search",
+      "required_query": [
+        "term"
+      ],
+      "optional_query": [
+        "limit",
+        "registry"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/registry/tag-info",
+      "required_query": [
+        "image",
+        "tag"
+      ],
+      "optional_query": [
+        "registry"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/registry/tags",
+      "required_query": [
+        "image"
+      ],
+      "optional_query": [
+        "page",
+        "pageSize",
+        "registry"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/roles",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/roles",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "name",
+        "permissions"
+      ],
+      "optional_body": [
+        "description",
+        "environmentIds"
+      ],
+      "allows_arbitrary_body": true,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/roles/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/roles/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "description",
+        "environmentIds",
+        "name",
+        "permissions"
+      ],
+      "allows_arbitrary_body": true,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/roles/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/scheduled-actions/[containerName]",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/scheduled-actions/[containerName]",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "enabled",
+        "startAt",
+        "stopAt"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/schedules",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/schedules/[type]/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/schedules/[type]/[id]/run",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/schedules/[type]/[id]/toggle",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/schedules/executions",
+      "required_query": [],
+      "optional_query": [
+        "environmentId",
+        "fromDate",
+        "limit",
+        "offset",
+        "scheduleId",
+        "scheduleType",
+        "status",
+        "statuses",
+        "toDate",
+        "triggeredBy"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/schedules/executions/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/schedules/executions/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/schedules/settings",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/schedules/settings",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "hideSystemJobs"
+      ],
+      "allows_arbitrary_body": true,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/schedules/stream",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "POST",
+      "route": "/api/schedules/system/[id]/toggle",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/secret-providers",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/secret-providers",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "config",
+        "name",
+        "type"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/secret-providers/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/secret-providers/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "config",
+        "name",
+        "type"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/secret-providers/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/secret-providers/[id]/probe",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "env",
+        "refs",
+        "selector",
+        "stack"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/secret-providers/[id]/test",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "config"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/secret-providers/default",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/secret-providers/default",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "providerId"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/secret-providers/test",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "config",
+        "type"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/self-update",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "newImage"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "GET",
+      "route": "/api/self-update/check",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/self-update/progress",
+      "required_query": [
+        "id"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/settings/general",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/settings/general",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "actionIconSize",
+        "animateIcons",
+        "coloredActionButtons",
+        "compactPorts",
+        "confirmDestructive",
+        "darkTheme",
+        "dateFormat",
+        "defaultBackupDns",
+        "defaultBackupImage",
+        "defaultBackupNetworkMode",
+        "defaultComposeTemplate",
+        "defaultGrypeArgs",
+        "defaultGrypeImage",
+        "defaultScannerDns",
+        "defaultScannerNetworkMode",
+        "defaultTimezone",
+        "defaultTrivyArgs",
+        "defaultTrivyImage",
+        "deployLogReconcileCron",
+        "deployLogReconcileEnabled",
+        "downloadFormat",
+        "editorFont",
+        "editorIndentGuides",
+        "editorTheme",
+        "eventCleanupCron",
+        "eventCleanupEnabled",
+        "eventCollectionMode",
+        "eventPollInterval",
+        "eventRetentionDays",
+        "externalStackPaths",
+        "font",
+        "fontSize",
+        "formatLogTimestamps",
+        "gridFontSize",
+        "highlightUpdates",
+        "honorProxyLabels",
+        "labelFilterMode",
+        "lightTheme",
+        "logBufferSizeKb",
+        "logMaxLines",
+        "metricsCollectionInterval",
+        "primaryStackLocation",
+        "protectScannerImages",
+        "reviewGitDeploys",
+        "scanRetentionCron",
+        "scanRetentionEnabled",
+        "scanRetentionGraceDays",
+        "scanRetentionKeep",
+        "scannerCleanupCron",
+        "scannerCleanupEnabled",
+        "scheduleCleanupCron",
+        "scheduleCleanupEnabled",
+        "scheduleRetentionDays",
+        "showExposedPorts",
+        "showGitCommitHash",
+        "showImageChangelogLinks",
+        "showStoppedContainers",
+        "showWhatsNew",
+        "stackLogOperations",
+        "terminalFont",
+        "timeFormat",
+        "useSelfhstIcons"
+      ],
+      "allows_arbitrary_body": true,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/settings/minimum-release-age",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/settings/minimum-release-age",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "hours"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/settings/navigation",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/settings/navigation",
+      "required_query": [],
+      "optional_query": [
+        "scope"
+      ],
+      "required_body": [],
+      "optional_body": [
+        "envClickPage",
+        "landingPage"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/settings/pinned-digest-report",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/settings/pinned-digest-report",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "enabled"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/settings/scanner",
+      "required_query": [],
+      "optional_query": [
+        "checkNewerVersions",
+        "checkUpdates",
+        "env",
+        "settingsOnly"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/settings/scanner",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "envId",
+        "grypeArgs",
+        "grypeImage",
+        "scanner",
+        "trivyArgs",
+        "trivyImage"
+      ],
+      "allows_arbitrary_body": true,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/settings/scanner",
+      "required_query": [],
+      "optional_query": [
+        "env",
+        "removeImages",
+        "scanner"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/settings/scanner/cache",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/settings/semver",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/settings/semver",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "enabled",
+        "includePrerelease",
+        "matchFlavor",
+        "maxBump",
+        "rejectOlderImages"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/settings/theme",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/stack-stats",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/stack-tags",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/stacks",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": true,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/stacks",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [
+        "compose",
+        "name"
+      ],
+      "optional_body": [
+        "build",
+        "composePath",
+        "envId",
+        "envPath",
+        "envVars",
+        "environmentId",
+        "forceRecreate",
+        "pull",
+        "pullBase",
+        "rawEnvContent",
+        "respectPullPolicy",
+        "secretProviderId",
+        "start"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": true,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/stacks/[name]",
+      "required_query": [],
+      "optional_query": [
+        "env",
+        "files",
+        "force",
+        "volumes"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/stacks/[name]/attach",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [
+        "autoUpdate",
+        "autoUpdateCron",
+        "autoUpdateSchedule",
+        "branch",
+        "buildOnDeploy",
+        "composePath",
+        "contextDir",
+        "credentialId",
+        "deployNow",
+        "envFilePath",
+        "envVars",
+        "forceRedeploy",
+        "noBuildCache",
+        "repoName",
+        "repositoryId",
+        "repullImages",
+        "secretProviderId",
+        "stackName",
+        "url",
+        "webhookEnabled",
+        "webhookSecret"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": true,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "POST",
+      "route": "/api/stacks/[name]/check-path-change",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [
+        "newComposePath"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/stacks/[name]/compose",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/stacks/[name]/compose",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [
+        "content"
+      ],
+      "optional_body": [
+        "build",
+        "composePath",
+        "envPath",
+        "forceRecreate",
+        "moveFromDir",
+        "oldComposePath",
+        "oldEnvPath",
+        "pull",
+        "pullBase",
+        "respectPullPolicy",
+        "restart",
+        "secretProviderId"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": true,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "GET",
+      "route": "/api/stacks/[name]/delete-preview",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/stacks/[name]/deploy",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [
+        "build",
+        "forceRecreate",
+        "pull",
+        "pullBase",
+        "respectPullPolicy"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": true,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "GET",
+      "route": "/api/stacks/[name]/deploys",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/stacks/[name]/deploys/[runId]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/stacks/[name]/deploys/[runId]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/stacks/[name]/deploys/[runId]/log",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "text/plain"
+    },
+    {
+      "method": "POST",
+      "route": "/api/stacks/[name]/down",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [
+        "removeVolumes"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": true,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "GET",
+      "route": "/api/stacks/[name]/env",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/stacks/[name]/env",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [
+        "variables"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/stacks/[name]/env/raw",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/stacks/[name]/env/raw",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [
+        "content"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/stacks/[name]/env/validate",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [
+        "compose",
+        "envValues",
+        "variables"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/stacks/[name]/icon",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/stacks/[name]/icon",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [
+        "icon",
+        "image"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/stacks/[name]/icon",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/stacks/[name]/relocate",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [
+        "newComposePath",
+        "oldDir"
+      ],
+      "optional_body": [
+        "newEnvPath"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/stacks/[name]/restart",
+      "required_query": [],
+      "optional_query": [
+        "env",
+        "mode"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": true,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "POST",
+      "route": "/api/stacks/[name]/start",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": true,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "POST",
+      "route": "/api/stacks/[name]/stop",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": true,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    },
+    {
+      "method": "GET",
+      "route": "/api/stacks/[name]/tags",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/stacks/[name]/tags",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [
+        "tagIds"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/stacks/[name]/validate",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [
+        "compose"
+      ],
+      "optional_body": [
+        "config",
+        "envVars",
+        "existing",
+        "providerKeys"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/stacks/adopt",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "environmentId",
+        "stacks"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/stacks/base-path",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/stacks/default-path",
+      "required_query": [
+        "name"
+      ],
+      "optional_query": [
+        "env",
+        "location"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/stacks/path-hints",
+      "required_query": [
+        "name"
+      ],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/stacks/scan",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "path"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/stacks/sources",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/stacks/validate-path",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "path"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/system",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/system/disk",
+      "required_query": [
+        "env"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/system/files",
+      "required_query": [],
+      "optional_query": [
+        "path"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/system/files",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "path"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/system/files/content",
+      "required_query": [
+        "path"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/tags",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/tags",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "name"
+      ],
+      "optional_body": [
+        "color",
+        "icon"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/tags/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "color",
+        "icon",
+        "name"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/tags/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/templates",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/templates/compose",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "template"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/templates/sources",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/templates/sources",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "name",
+        "url"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/templates/sources",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "id"
+      ],
+      "optional_body": [
+        "enabled",
+        "name",
+        "url"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/templates/sources",
+      "required_query": [
+        "id"
+      ],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/users",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/users",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "password",
+        "username"
+      ],
+      "optional_body": [
+        "displayName",
+        "email"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/users/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/users/[id]",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [
+        "confirmDisableAuth",
+        "displayName",
+        "email",
+        "isActive",
+        "isAdmin",
+        "password",
+        "username"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/users/[id]",
+      "required_query": [],
+      "optional_query": [
+        "confirmDisableAuth"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/users/[id]/mfa",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "action"
+      ],
+      "optional_body": [
+        "token"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/users/[id]/mfa",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/users/[id]/roles",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/users/[id]/roles",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "roleId"
+      ],
+      "optional_body": [
+        "environmentId"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/users/[id]/roles",
+      "required_query": [],
+      "optional_query": [],
+      "required_body": [
+        "roleId"
+      ],
+      "optional_body": [
+        "environmentId"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/volumes",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/volumes",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [
+        "name"
+      ],
+      "optional_body": [
+        "driver",
+        "driverOpts",
+        "labels"
+      ],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/volumes/[name]",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/volumes/[name]",
+      "required_query": [],
+      "optional_query": [
+        "env",
+        "force"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/volumes/[name]/browse",
+      "required_query": [],
+      "optional_query": [
+        "env",
+        "path"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/volumes/[name]/browse/content",
+      "required_query": [
+        "path"
+      ],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/volumes/[name]/browse/release",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/volumes/[name]/clone",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [
+        "name"
+      ],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/volumes/[name]/export",
+      "required_query": [],
+      "optional_query": [
+        "env",
+        "format",
+        "path"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/octet-stream"
+    },
+    {
+      "method": "GET",
+      "route": "/api/volumes/[name]/inspect",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/vulnerabilities",
+      "required_query": [],
+      "optional_query": [
+        "container",
+        "dir",
+        "env",
+        "image",
+        "limit",
+        "offset",
+        "q",
+        "severity",
+        "sort",
+        "stack"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/vulnerabilities/count",
+      "required_query": [],
+      "optional_query": [
+        "env",
+        "groupBy"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "route": "/api/vulnerabilities/export",
+      "required_query": [],
+      "optional_query": [
+        "container",
+        "dir",
+        "env",
+        "format",
+        "image",
+        "limit",
+        "offset",
+        "q",
+        "severity",
+        "sort",
+        "stack"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": false,
+      "supports_sse": false,
+      "supports_env_error": false,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "route": "/api/vulnerabilities/scan-all",
+      "required_query": [],
+      "optional_query": [
+        "env"
+      ],
+      "required_body": [],
+      "optional_body": [],
+      "allows_arbitrary_body": false,
+      "uses_jobs": true,
+      "supports_sse": true,
+      "supports_env_error": false,
+      "content_type": "text/event-stream"
+    }
+  ]
+}

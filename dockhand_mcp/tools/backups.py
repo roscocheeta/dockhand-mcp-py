@@ -15,8 +15,8 @@ from pydantic import StrictInt
 
 from dockhand_mcp.utils import (
     encode_path,
+    get_client,
     is_secret_key,
-    is_sensitive_file_path,
     paginate_items,
     redact_file_content,
     redact_sensitive_dict,
@@ -142,6 +142,7 @@ def _paginate_nested_list(data: Any, list_key: str, limit: int, offset: int) -> 
     if isinstance(data, dict) and isinstance(data.get(list_key), list):
         out = dict(data)
         paged = paginate_items(data[list_key], limit=limit, offset=offset)
+        assert isinstance(paged, dict)
         out[list_key] = paged["items"]
         out["total"] = paged["total"]
         out["offset"] = paged["offset"]
@@ -155,13 +156,13 @@ def _paginate_nested_list(data: Any, list_key: str, limit: int, offset: int) -> 
 
 
 async def list_backup_destinations(
-    ctx: Context = None,
+    ctx: Context | None = None,
     search: str | None = None,
     limit: StrictInt | None = None,
     offset: StrictInt = 0,
 ) -> list | dict:
     """List configured restic backup destinations with compact fields and credentials stripped."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.get("/api/backup/destinations")
     items_raw = data.get("destinations") if isinstance(data, dict) and isinstance(data.get("destinations"), list) else data
     if isinstance(items_raw, list):
@@ -180,10 +181,10 @@ async def list_backup_destinations(
     return _redact_backup_payload(data)
 
 
-async def get_backup_destination(destination_id: StrictInt, ctx: Context = None) -> dict:
+async def get_backup_destination(destination_id: StrictInt, ctx: Context | None = None) -> dict:
     """Get details for a single backup destination. Passwords, SSH private keys, TLS certs, and secret env vars are redacted."""
     dest_id = _require_positive_int(destination_id, "destination_id")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.get(f"/api/backup/destinations/{encode_path(str(dest_id))}")
     return _redact_backup_payload(data)
 
@@ -191,7 +192,7 @@ async def get_backup_destination(destination_id: StrictInt, ctx: Context = None)
 async def create_backup_destination(
     name: str,
     repository: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     password: str | None = None,
     env_vars: dict[str, str] | None = None,
     flags: list[str] | None = None,
@@ -229,14 +230,14 @@ async def create_backup_destination(
     ):
         if val is not None:
             body[api_key] = val
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     res = await client.post("/api/backup/destinations", json=body)
     return _redact_backup_payload(res)
 
 
 async def update_backup_destination(
     destination_id: StrictInt,
-    ctx: Context = None,
+    ctx: Context | None = None,
     name: str | None = None,
     repository: str | None = None,
     password: str | None = None,
@@ -276,27 +277,27 @@ async def update_backup_destination(
             body[api_key] = val
     if not body:
         raise ValueError("At least one field must be provided to update a backup destination.")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     res = await client.put(f"/api/backup/destinations/{encode_path(str(dest_id))}", json=body)
     return _redact_backup_payload(res)
 
 
-async def delete_backup_destination(destination_id: StrictInt, ctx: Context = None) -> dict:
+async def delete_backup_destination(destination_id: StrictInt, ctx: Context | None = None) -> dict:
     """⚠️ DESTRUCTIVE: Delete a backup destination and unregister all dependent backup schedules."""
     dest_id = _require_positive_int(destination_id, "destination_id")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.delete(f"/api/backup/destinations/{encode_path(str(dest_id))}")
 
 
-async def init_backup_destination(destination_id: StrictInt, ctx: Context = None) -> dict:
+async def init_backup_destination(destination_id: StrictInt, ctx: Context | None = None) -> dict:
     """Initialize the restic repository for a saved backup destination."""
     dest_id = _require_positive_int(destination_id, "destination_id")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post(f"/api/backup/destinations/{encode_path(str(dest_id))}/init")
 
 
 async def test_backup_destination(
-    ctx: Context = None,
+    ctx: Context | None = None,
     destination_id: StrictInt | None = None,
     repository: str | None = None,
     password: str | None = None,
@@ -310,7 +311,7 @@ async def test_backup_destination(
 
     ⚠️ SECURITY WARNING: Avoid passing plaintext production credentials inline through chat.
     """
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     if destination_id is not None and repository is None and all(
         v is None for v in (password, env_vars, cacert, tls_client_cert, ssh_private_key, ssh_known_hosts)
     ):
@@ -341,7 +342,7 @@ async def test_backup_destination(
 
 async def verify_backup_destination(
     destination_id: StrictInt,
-    ctx: Context = None,
+    ctx: Context | None = None,
     data_subset: str | None = None,
 ) -> dict:
     """Verify backup integrity for a destination by reading a data subset (SSE stream)."""
@@ -349,7 +350,7 @@ async def verify_backup_destination(
     body: dict[str, Any] = {}
     if data_subset is not None and data_subset.strip():
         body["dataSubset"] = data_subset.strip()
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post_sse(
         f"/api/backup/destinations/{encode_path(str(dest_id))}/verify",
         json=body,
@@ -359,7 +360,7 @@ async def verify_backup_destination(
 async def run_backup_destination_task(
     destination_id: StrictInt,
     task: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
 ) -> dict:
     """⚠️ DESTRUCTIVE: Run a restic maintenance task ('unlock', 'check', 'prune', 'stats', 'repair-index', 'repair-snapshots')."""
     dest_id = _require_positive_int(destination_id, "destination_id")
@@ -368,7 +369,7 @@ async def run_backup_destination_task(
         raise ValueError(
             f"Invalid task {task!r}; expected one of {sorted(_VALID_BACKUP_TASKS)}."
         )
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post(
         f"/api/backup/destinations/{encode_path(str(dest_id))}/task",
         json={"task": cleaned_task},
@@ -379,7 +380,7 @@ async def rotate_backup_destination_key(
     destination_id: StrictInt,
     current_password: str,
     new_password: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
 ) -> dict:
     """⚠️ DESTRUCTIVE: Rotate the restic repository encryption password for a destination.
 
@@ -388,7 +389,7 @@ async def rotate_backup_destination_key(
     dest_id = _require_positive_int(destination_id, "destination_id")
     cur_pw = _require_non_empty_str(current_password, "current_password")
     new_pw = _require_non_empty_str(new_password, "new_password")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     res = await client.post(
         f"/api/backup/destinations/{encode_path(str(dest_id))}/rotate-key",
         json={"currentPassword": cur_pw, "newPassword": new_pw},
@@ -400,7 +401,7 @@ async def rotate_backup_destination_key(
 
 
 async def list_backup_configs(
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: StrictInt | None = None,
     target_type: str | None = None,
     target: str | None = None,
@@ -417,7 +418,7 @@ async def list_backup_configs(
     if target is not None and target.strip():
         params["target"] = target.strip()
 
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.get("/api/backup/configs", params=params or None)
     items_raw = data.get("configs") if isinstance(data, dict) and isinstance(data.get("configs"), list) else data
     if isinstance(items_raw, list):
@@ -433,10 +434,10 @@ async def list_backup_configs(
     return _redact_backup_payload(data)
 
 
-async def get_backup_config(config_id: StrictInt, ctx: Context = None) -> dict:
+async def get_backup_config(config_id: StrictInt, ctx: Context | None = None) -> dict:
     """Get details for a single backup configuration by ID."""
     cfg_id = _require_positive_int(config_id, "config_id")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.get(f"/api/backup/configs/{encode_path(str(cfg_id))}")
     return _redact_backup_payload(data)
 
@@ -445,7 +446,7 @@ async def create_backup_config(
     destination_id: StrictInt,
     target_name: str,
     target_type: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: StrictInt | None = None,
     enabled: bool = True,
     all_volumes: bool = True,
@@ -461,7 +462,7 @@ async def create_backup_config(
     cleaned_target = _require_non_empty_str(target_name, "target_name")
     cleaned_type = _validate_target_type(target_type)
 
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     body: dict[str, Any] = {
         "destinationId": dest_id,
@@ -487,7 +488,7 @@ async def create_backup_config(
 
 async def update_backup_config(
     config_id: StrictInt,
-    ctx: Context = None,
+    ctx: Context | None = None,
     destination_id: StrictInt | None = None,
     enabled: bool | None = None,
     all_volumes: bool | None = None,
@@ -517,34 +518,34 @@ async def update_backup_config(
             body[api_key] = val
     if not body:
         raise ValueError("At least one field must be provided to update a backup configuration.")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     res = await client.put(f"/api/backup/configs/{encode_path(str(cfg_id))}", json=body)
     return _redact_backup_payload(res)
 
 
 async def delete_backup_config(
     config_id: StrictInt,
-    ctx: Context = None,
+    ctx: Context | None = None,
     delete_snapshots: bool = False,
 ) -> dict:
     """⚠️ DESTRUCTIVE: Delete a backup configuration and optionally forget its snapshots."""
     cfg_id = _require_positive_int(config_id, "config_id")
     params = {"deleteSnapshots": "true"} if delete_snapshots else None
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.delete(f"/api/backup/configs/{encode_path(str(cfg_id))}", params=params)
 
 
-async def run_backup_config(config_id: StrictInt, ctx: Context = None) -> dict:
+async def run_backup_config(config_id: StrictInt, ctx: Context | None = None) -> dict:
     """Trigger a manual backup run for a configuration (SSE stream)."""
     cfg_id = _require_positive_int(config_id, "config_id")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post_sse(f"/api/backup/configs/{encode_path(str(cfg_id))}/run")
 
 
-async def stop_backup_config(config_id: StrictInt, ctx: Context = None) -> dict:
+async def stop_backup_config(config_id: StrictInt, ctx: Context | None = None) -> dict:
     """⚠️ DESTRUCTIVE: Cancel an in-flight backup run for a configuration."""
     cfg_id = _require_positive_int(config_id, "config_id")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post(f"/api/backup/configs/{encode_path(str(cfg_id))}/stop")
 
 
@@ -552,7 +553,7 @@ async def stop_backup_config(config_id: StrictInt, ctx: Context = None) -> dict:
 
 
 async def list_backup_snapshots(
-    ctx: Context = None,
+    ctx: Context | None = None,
     config_id: StrictInt | None = None,
     destination_id: StrictInt | None = None,
     all_destinations: bool = False,
@@ -572,7 +573,7 @@ async def list_backup_snapshots(
     if all_destinations:
         params["allDestinations"] = "true"
 
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.get("/api/backup/snapshots", params=params or None)
     if isinstance(data, list):
         return paginate_items([_compact_snapshot(s) for s in data], limit=limit, offset=offset)
@@ -586,7 +587,7 @@ async def list_backup_snapshots(
 async def delete_backup_snapshot(
     snapshot_id: str,
     destination_id: StrictInt,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: StrictInt | None = None,
 ) -> dict:
     """⚠️ DESTRUCTIVE: Permanently forget and prune a single snapshot from a destination."""
@@ -595,21 +596,21 @@ async def delete_backup_snapshot(
     params: dict[str, Any] = {"destinationId": dest_id}
     if environment_id is not None:
         params["env"] = _require_positive_int(environment_id, "environment_id")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.delete(f"/api/backup/snapshots/{encode_path(snap_id)}", params=params)
 
 
 async def batch_delete_backup_snapshots(
     destination_id: StrictInt,
     snapshot_ids: list[str],
-    ctx: Context = None,
+    ctx: Context | None = None,
 ) -> dict:
     """⚠️ DESTRUCTIVE: Forget and prune multiple snapshots from a destination in one restic operation."""
     dest_id = _require_positive_int(destination_id, "destination_id")
     if not isinstance(snapshot_ids, list) or not snapshot_ids:
         raise ValueError("'snapshot_ids' must be a non-empty list of snapshot IDs.")
     cleaned_ids = [_require_non_empty_str(s, "snapshot_ids item") for s in snapshot_ids]
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post(
         "/api/backup/snapshots/batch-delete",
         json={"destinationId": dest_id, "snapshotIds": cleaned_ids},
@@ -619,7 +620,7 @@ async def batch_delete_backup_snapshots(
 async def browse_backup_snapshot(
     snapshot_id: str,
     destination_id: StrictInt,
-    ctx: Context = None,
+    ctx: Context | None = None,
     path: str = "/",
     environment_id: StrictInt | None = None,
     limit: StrictInt = 100,
@@ -635,7 +636,7 @@ async def browse_backup_snapshot(
     params: dict[str, Any] = {"destinationId": dest_id, "path": path or "/"}
     if environment_id is not None:
         params["env"] = _require_positive_int(environment_id, "environment_id")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.get(f"/api/backup/snapshots/{encode_path(snap_id)}/browse", params=params)
     return _paginate_nested_list(data, "entries", limit=limit, offset=offset)
 
@@ -643,12 +644,12 @@ async def browse_backup_snapshot(
 async def get_backup_snapshot_metadata(
     snapshot_id: str,
     destination_id: StrictInt,
-    ctx: Context = None,
+    ctx: Context | None = None,
 ) -> dict:
     """Get a snapshot's redacted metadata layout."""
     snap_id = _require_non_empty_str(snapshot_id, "snapshot_id")
     dest_id = _require_positive_int(destination_id, "destination_id")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.get(
         f"/api/backup/snapshots/{encode_path(snap_id)}/metadata",
         params={"destinationId": dest_id},
@@ -660,7 +661,7 @@ async def dump_backup_snapshot_file(
     snapshot_id: str,
     destination_id: StrictInt,
     path: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     file_type: str | None = None,
     max_bytes: StrictInt = _DEFAULT_DUMP_MAX_BYTES,
 ) -> dict:
@@ -685,15 +686,14 @@ async def dump_backup_snapshot_file(
     if file_type is not None and file_type.strip():
         params["type"] = file_type.strip()
 
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     raw, truncated, _ = await client.download_bytes(
         f"/api/backup/snapshots/{encode_path(snap_id)}/dump",
         params=params,
         max_bytes=max_bytes,
     )
     text = raw.decode("utf-8", errors="replace")
-    if is_sensitive_file_path(cleaned_path):
-        text = redact_file_content(text, cleaned_path)
+    text = redact_file_content(text, cleaned_path)
 
     result: dict[str, Any] = {
         "path": cleaned_path,
@@ -710,7 +710,7 @@ async def diff_backup_snapshots(
     destination_id: StrictInt,
     snapshot_a: str,
     snapshot_b: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     limit: StrictInt = 100,
     offset: StrictInt = 0,
 ) -> list | dict:
@@ -722,7 +722,7 @@ async def diff_backup_snapshots(
     if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
         raise ValueError(f"Invalid 'offset' value {offset!r}: must be a non-negative integer.")
 
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.get(
         "/api/backup/snapshots/diff",
         params={"destinationId": dest_id, "snapshotA": snap_a, "snapshotB": snap_b},
@@ -733,27 +733,27 @@ async def diff_backup_snapshots(
 # ── Restore & Stack Helpers ──────────────────────────────────────────────
 
 
-async def get_backup_instance_id(ctx: Context = None) -> dict:
+async def get_backup_instance_id(ctx: Context | None = None) -> dict:
     """Get this Dockhand install's stable backup instance ID (distinguishes own snapshots from foreign orphans)."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.get("/api/backup/instance")
 
 
 async def get_backup_stack_path(
     target: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: StrictInt | None = None,
 ) -> dict:
     """Preview where a stack's directory will be captured from on the host without running a backup."""
     cleaned_target = _require_non_empty_str(target, "target")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     return await client.get("/api/backup/stack-path", params={"target": cleaned_target, "env": env_id})
 
 
 async def list_backup_stack_dir(
     target: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: StrictInt | None = None,
     limit: StrictInt = 100,
     offset: StrictInt = 0,
@@ -764,7 +764,7 @@ async def list_backup_stack_dir(
     if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
         raise ValueError(f"Invalid 'offset' value {offset!r}: must be a non-negative integer.")
 
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     data = await client.get(
         "/api/backup/stack-dir-listing",
@@ -776,7 +776,7 @@ async def list_backup_stack_dir(
 async def preview_backup_restore(
     destination_id: StrictInt,
     snapshot_id: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     mode: str | None = None,
     target_type: str | None = None,
     target_name: str | None = None,
@@ -812,7 +812,7 @@ async def preview_backup_restore(
     ):
         if val is not None:
             body[api_key] = val
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     res = await client.post("/api/backup/restore/preview", json=body)
     return _redact_backup_payload(res)
 
@@ -820,7 +820,7 @@ async def preview_backup_restore(
 async def restore_backup(
     destination_id: StrictInt,
     snapshot_id: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     mode: str | None = None,
     target_type: str | None = None,
     target_name: str | None = None,
@@ -859,12 +859,12 @@ async def restore_backup(
     ):
         if val is not None:
             body[api_key] = val
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post_sse("/api/backup/restore", json=body)
 
 
 async def stop_backup_restore(
-    ctx: Context = None,
+    ctx: Context | None = None,
     snapshot_id: str | None = None,
     environment_id: StrictInt | None = None,
 ) -> dict:
@@ -874,7 +874,7 @@ async def stop_backup_restore(
         body["snapshotId"] = snapshot_id.strip()
     if environment_id is not None:
         body["environmentId"] = _require_positive_int(environment_id, "environment_id")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post("/api/backup/restore/stop", json=body)
 
 

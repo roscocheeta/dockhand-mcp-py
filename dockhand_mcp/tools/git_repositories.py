@@ -2,17 +2,22 @@
 Git Repository management tools.
 """
 
-from mcp.server.fastmcp import FastMCP, Context
+from typing import Any
+
+from mcp.server.fastmcp import Context, FastMCP
+
 from dockhand_mcp.utils import (
     encode_path,
+    get_client,
     redact_sensitive_dict,
     redact_url_credentials,
     validate_repo_url,
 )
 
-async def list_git_repositories(ctx: Context = None) -> list:
+
+async def list_git_repositories(ctx: Context | None = None) -> list:
     """List Git repositories."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     repos = await client.get("/api/git/repositories")
     if isinstance(repos, list):
         return [
@@ -28,28 +33,28 @@ async def list_git_repositories(ctx: Context = None) -> list:
         ]
     return repos
 
-async def create_git_repository(name: str, url: str, branch: str, ctx: Context = None, credential_id: int | None = None) -> dict:
+async def create_git_repository(name: str, url: str, branch: str, ctx: Context | None = None, credential_id: int | None = None) -> dict:
     """Create a new Git repository reference.
 
     Note: SSH repository URLs (e.g. 'ssh://...' or 'git@...') must be paired with an
     SSH key credential rather than a username/password credential.
     """
     url = validate_repo_url(url)
-    client = ctx.request_context.lifespan_context["dockhand"]
-    body = {"name": name, "url": url, "branch": branch}
+    client = get_client(ctx)
+    body: dict[str, Any] = {"name": name, "url": url, "branch": branch}
     if credential_id is not None:
         body["credentialId"] = credential_id
     data = await client.post("/api/git/repositories", json=body)
     return redact_sensitive_dict(data)
 
-async def update_git_repository(repository_id: int, ctx: Context = None, name: str | None = None, url: str | None = None, branch: str | None = None, credential_id: int | None = None) -> dict:
+async def update_git_repository(repository_id: int, ctx: Context | None = None, name: str | None = None, url: str | None = None, branch: str | None = None, credential_id: int | None = None) -> dict:
     """Update an existing Git repository reference.
 
     Note: SSH repository URLs (e.g. 'ssh://...' or 'git@...') must be paired with an
     SSH key credential rather than a username/password credential.
     """
-    client = ctx.request_context.lifespan_context["dockhand"]
-    body = {}
+    client = get_client(ctx)
+    body: dict[str, Any] = {}
     if name is not None: body["name"] = name
     if url is not None: body["url"] = validate_repo_url(url)
     if branch is not None: body["branch"] = branch
@@ -57,25 +62,25 @@ async def update_git_repository(repository_id: int, ctx: Context = None, name: s
     data = await client.put(f"/api/git/repositories/{encode_path(str(repository_id))}", json=body)
     return redact_sensitive_dict(data)
 
-async def delete_git_repository(repository_id: int, ctx: Context = None) -> dict:
+async def delete_git_repository(repository_id: int, ctx: Context | None = None) -> dict:
     """Delete a Git repository reference."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.delete(f"/api/git/repositories/{encode_path(str(repository_id))}")
 
-async def sync_git_repository(repository_id: int, ctx: Context = None) -> dict:
+async def sync_git_repository(repository_id: int, ctx: Context | None = None) -> dict:
     """Sync a Git repository."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post(f"/api/git/repositories/{encode_path(str(repository_id))}/sync")
 
-async def test_git_repository(repository_id: int, ctx: Context = None) -> dict:
+async def test_git_repository(repository_id: int, ctx: Context | None = None) -> dict:
     """Test connectivity for a Git repository."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post(f"/api/git/repositories/{encode_path(str(repository_id))}/test")
 
-async def trigger_git_webhook(repository_id: int, ctx: Context = None) -> dict:
-    """Trigger a webhook for a Git repository."""
-    client = ctx.request_context.lifespan_context["dockhand"]
-    return await client.post(f"/api/git/repositories/{encode_path(str(repository_id))}/webhook")
+async def deploy_git_repository(repository_id: int, ctx: Context | None = None) -> dict:
+    """⚠️ DESTRUCTIVE: Deploy a Git repository's compose file as a stack named after the repository."""
+    client = get_client(ctx)
+    return await client.post(f"/api/git/repositories/{encode_path(str(repository_id))}/deploy")
 
 def register_git_repository_tools(mcp: FastMCP) -> None:
     mcp.add_tool(list_git_repositories)
@@ -84,4 +89,4 @@ def register_git_repository_tools(mcp: FastMCP) -> None:
     mcp.add_tool(delete_git_repository)
     mcp.add_tool(sync_git_repository)
     mcp.add_tool(test_git_repository)
-    mcp.add_tool(trigger_git_webhook)
+    mcp.add_tool(deploy_git_repository)

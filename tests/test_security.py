@@ -57,6 +57,9 @@ async def test_scan_image(mock_client):
         route = respx.post('http://dockhand.test/api/images/scan?env=1').mock(
             return_value=Response(200, json={'jobId': '123'})
         )
+        respx.get('http://dockhand.test/api/jobs/123').mock(
+            return_value=Response(200, json={'id': '123', 'status': 'done', 'lines': [], 'result': {'success': True, 'scanned': 1}})
+        )
         
         result = await scan_image(
             environment_id=1,
@@ -70,7 +73,7 @@ async def test_scan_image(mock_client):
         payload = json.loads(route.calls.last.request.content)
         assert payload['imageName'] == 'nginx:latest'
         assert payload['scanner'] == 'trivy'
-        assert result['jobId'] == '123'
+        assert result['success'] is True
 
 
 @pytest.mark.asyncio
@@ -93,8 +96,11 @@ async def test_vulnerability_counts_and_scans(mock_client, mock_ctx):
         scan_all_route = respx.post("http://dockhand.test/api/vulnerabilities/scan-all?env=1").mock(
             return_value=Response(200, json={"jobId": "123"})
         )
-        list_scans_route = respx.get("http://dockhand.test/api/images/img1/scans?env=1").mock(
-            return_value=Response(200, json=[{"image": "nginx:latest", "status": "completed"}])
+        respx.get("http://dockhand.test/api/jobs/123").mock(
+            return_value=Response(200, json={"id": "123", "status": "done", "lines": [], "result": {"scanned": 3, "total": 3}})
+        )
+        list_scans_route = respx.get("http://dockhand.test/api/images/scan?image=img1&env=1").mock(
+            return_value=Response(200, json={"found": True, "result": {"image": "nginx:latest", "status": "completed"}})
         )
 
         cnt = await get_vulnerability_count(1, mock_ctx)
@@ -111,11 +117,19 @@ async def test_vulnerability_counts_and_scans(mock_client, mock_ctx):
 
         sa = await scan_all_vulnerabilities(1, mock_ctx)
         assert scan_all_route.called
-        assert sa["jobId"] == "123"
+        assert sa["success"] is True
+        assert sa["scanned"] == 3
 
         scans = await list_image_scans(1, "img1", mock_ctx)
         assert list_scans_route.called
-        assert scans[0]["image"] == "nginx:latest"
+        assert scans["found"] is True
+        assert scans["result"]["image"] == "nginx:latest"
+
+        scanner_route = respx.get("http://dockhand.test/api/images/scan?image=img1&env=1&scanner=trivy").mock(
+            return_value=Response(200, json={"found": True, "result": {}})
+        )
+        assert (await list_image_scans("img1", mock_ctx, environment_id=1, scanner="trivy"))["found"] is True
+        assert scanner_route.called
 
 
 @pytest.mark.asyncio
@@ -134,7 +148,10 @@ async def test_security_positional_arg_swaps(mock_client, mock_ctx):
         respx.post("http://dockhand.test/api/images/scan?env=1").mock(
             return_value=Response(200, json={"jobId": "456"})
         )
-        assert (await scan_image(1, "nginx:latest", mock_ctx))["jobId"] == "456"  # type: ignore[arg-type]
+        respx.get("http://dockhand.test/api/jobs/456").mock(
+            return_value=Response(200, json={"id": "456", "status": "done", "lines": [], "result": {"success": True}})
+        )
+        assert (await scan_image(1, "nginx:latest", mock_ctx))["success"] is True  # type: ignore[arg-type]
 
 
 @pytest.mark.asyncio

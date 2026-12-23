@@ -48,7 +48,7 @@ class TestMCPToolSchemaContracts:
         mcp = FastMCP("contract-check")
         register_all_tools(mcp, read_only=False, disabled_tools=frozenset())
         tools = mcp._tool_manager._tools
-        assert len(tools) == 298
+        assert len(tools) == 296
 
         for name, tool in tools.items():
             # 1. No variadic *args or **kwargs in Python signature
@@ -212,10 +212,14 @@ class TestRegistrarAndServerEntrypoint:
 
     def test_server_get_client_and_main(self, monkeypatch, mock_client):
         from dockhand_mcp import server
+        from dockhand_mcp.utils import get_client, redact_and_truncate, validate_non_negative_int
 
         mock_ctx = MagicMock()
         mock_ctx.request_context.lifespan_context = {"dockhand": mock_client}
-        assert server._get_client(mock_ctx) is mock_client
+        assert get_client(mock_ctx) is mock_client
+        assert validate_non_negative_int(0, "offset") == 0
+        clipped, was_trunc = redact_and_truncate("DB_PASSWORD=secret\nok", 64)
+        assert "secret" not in clipped and was_trunc is False
 
         called = []
         monkeypatch.setattr(server.mcp, "run", lambda: called.append(True))

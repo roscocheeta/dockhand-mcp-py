@@ -3,36 +3,35 @@ Register all Dockhand MCP tools with MCP ToolAnnotations and optional read-only 
 """
 
 import os
-from typing import Any, Callable, Optional
+from collections.abc import Callable
+from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
-from .environments import register_environment_tools
-from .system import register_system_tools
+from .audit import register_audit_tools
+from .auth_providers import register_auth_provider_tools
+from .backups import register_backup_tools
 from .containers import register_container_tools
-from .images import register_image_tools
-from .stacks import register_stack_tools
-from .git_stacks import register_git_stack_tools
+from .dashboard import register_dashboard_tools
+from .environments import register_environment_tools
 from .git_credentials import register_git_credential_tools
 from .git_repositories import register_git_repository_tools
-from .networks import register_network_tools
-from .volumes import register_volume_tools
-from .registries import register_registry_tools
-from .users import register_user_tools
-from .audit import register_audit_tools
-from .dashboard import register_dashboard_tools
+from .git_stacks import register_git_stack_tools
+from .images import register_image_tools
 from .misc import register_misc_tools
+from .networks import register_network_tools
+from .registries import register_registry_tools
 from .security import register_security_tools
-from .auth_providers import register_auth_provider_tools
+from .stacks import register_stack_tools
+from .system import register_system_tools
 from .tags import register_tag_tools
-from .backups import register_backup_tools
+from .users import register_user_tools
+from .volumes import register_volume_tools
 
 _READ_ONLY_PREFIXES = ("get_", "list_", "inspect_")
 _READ_ONLY_EXACT = frozenset({
     "health_check",
-    "check_stack_env_collisions",
-    "validate_stack_env",
     "review_git_stack",
     "browse_dhi_catalog",
     "browse_backup_snapshot",
@@ -48,7 +47,7 @@ _READ_ONLY_COMPATIBLE = frozenset({
     "export_vulnerabilities",
 })
 
-_DESTRUCTIVE_PREFIXES = ("delete_", "remove_", "prune_", "down_", "reset_", "exec_", "stop_", "restart_")
+_DESTRUCTIVE_PREFIXES = ("delete_", "remove_", "prune_", "down_", "reset_", "exec_", "stop_", "restart_", "convert_")
 _DESTRUCTIVE_EXACT = frozenset({
     "run_container_exec",
     "create_container_path",
@@ -63,10 +62,12 @@ _DESTRUCTIVE_EXACT = frozenset({
     "update_stack_env_raw",
     "deploy_stack",
     "deploy_git_stack",
+    "deploy_git_repository",
+    "sync_git_stack",
     "sync_and_deploy_git_stack",
     "relocate_stack",
-    "trigger_git_webhook",
     "execute_batch_operation",
+    "update_environment",
     "update_environment_build_cache_prune_settings",
     "trigger_environment_build_cache_prune",
     "run_schedule",
@@ -85,6 +86,98 @@ _DESTRUCTIVE_EXACT = frozenset({
     "manage_user_mfa",
     "disable_user_mfa",
     "export_vulnerabilities",
+    "update_user",
+    "assign_user_role",
+    "update_role",
+    "update_general_settings",
+    "set_auto_update",
+})
+
+# Explicit allowlist of reviewed non-destructive mutating tools.
+# Any unknown non-read-only tool defaults to destructiveHint=True (fail-safe).
+_NON_DESTRUCTIVE_MUTATORS = frozenset({
+    "adopt_stack",
+    "attach_environment_notification",
+    "check_container_updates",
+    "clone_volume",
+    "connect_container_to_network",
+    "create_backup_config",
+    "create_backup_destination",
+    "create_container",
+    "create_environment",
+    "create_git_credential",
+    "create_git_repository",
+    "create_git_stack",
+    "create_hawser_token",
+    "create_network",
+    "create_notification",
+    "create_registry",
+    "create_role",
+    "create_secret_provider",
+    "create_stack",
+    "create_tag",
+    "create_token",
+    "create_user",
+    "create_volume",
+    "dismiss_exposure_warning",
+    "pause_container",
+    "preview_backup_restore",
+    "probe_secret_provider",
+    "pull_image",
+    "push_image",
+    "release_volume_browser",
+    "rename_container",
+    "scan_all_vulnerabilities",
+    "scan_image",
+    "scan_stacks",
+    "set_container_scheduled_actions",
+    "set_default_secret_provider",
+    "set_environment_order",
+    "set_grid_preferences",
+    "set_language_preference",
+    "set_minimum_release_age",
+    "set_pinned_digest_report",
+    "set_preferences",
+    "set_stack_tags",
+    "set_tag_order",
+    "start_container",
+    "start_stack",
+    "sync_git_repository",
+    "tag_image",
+    "test_backup_destination",
+    "test_environment",
+    "test_git_repository",
+    "test_ldap_provider",
+    "test_notification",
+    "test_oidc_provider",
+    "test_registry",
+    "test_secret_provider",
+    "toggle_schedule",
+    "toggle_system_schedule",
+    "trigger_test_notification",
+    "unpause_container",
+    "update_backup_config",
+    "update_backup_destination",
+    "update_config_set",
+    "update_environment_disk_warning",
+    "update_environment_notification",
+    "update_environment_remote_stacks_dir",
+    "update_environment_report_settings",
+    "update_environment_timezone",
+    "update_environment_update_check_settings",
+    "update_git_credential",
+    "update_git_repository",
+    "update_git_stack",
+    "update_registry",
+    "update_scanner_settings",
+    "update_schedule_settings",
+    "update_secret_provider",
+    "update_semver_settings",
+    "update_tag",
+    "update_theme_settings",
+    "validate_stack_compose",
+    "validate_stack_env",
+    "verify_backup_destination",
 })
 
 
@@ -94,8 +187,12 @@ def is_read_only_tool(tool_name: str) -> bool:
 
 
 def is_destructive_tool(tool_name: str) -> bool:
-    """Return True if the tool deletes resources, overwrites files, or runs container exec."""
-    return tool_name.startswith(_DESTRUCTIVE_PREFIXES) or tool_name in _DESTRUCTIVE_EXACT
+    """Return True if the tool is destructive (unknown non-read-only tools default to destructive)."""
+    if is_read_only_tool(tool_name):
+        return False
+    if tool_name.startswith(_DESTRUCTIVE_PREFIXES) or tool_name in _DESTRUCTIVE_EXACT:
+        return True
+    return tool_name not in _NON_DESTRUCTIVE_MUTATORS
 
 
 def get_tool_annotations(tool_name: str) -> ToolAnnotations:
@@ -124,10 +221,10 @@ class _AnnotatedToolRegistrar:
     def add_tool(
         self,
         fn: Callable[..., Any],
-        name: Optional[str] = None,
-        title: Optional[str] = None,
-        description: Optional[str] = None,
-        annotations: Optional[ToolAnnotations] = None,
+        name: str | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        annotations: ToolAnnotations | None = None,
         **kwargs: Any,
     ) -> None:
         tool_name = name or fn.__name__
@@ -154,10 +251,10 @@ class _AnnotatedToolRegistrar:
 
     def tool(
         self,
-        name: Optional[str] = None,
-        title: Optional[str] = None,
-        description: Optional[str] = None,
-        annotations: Optional[ToolAnnotations] = None,
+        name: str | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        annotations: ToolAnnotations | None = None,
         **kwargs: Any,
     ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
         def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
@@ -179,8 +276,8 @@ class _AnnotatedToolRegistrar:
 
 def register_all_tools(
     mcp: FastMCP,
-    read_only: Optional[bool] = None,
-    disabled_tools: Optional[frozenset[str]] = None,
+    read_only: bool | None = None,
+    disabled_tools: frozenset[str] | None = None,
 ) -> None:
     """Register all tool modules on the FastMCP/MCPServer instance."""
     if read_only is None:

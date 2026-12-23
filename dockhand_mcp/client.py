@@ -10,15 +10,16 @@ Handles:
 """
 
 import asyncio
+import json
 import logging
 import os
-import sys
-from datetime import datetime, timedelta, timezone
-from typing import Any, Optional
+import time
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import httpx
 
-from .utils import redact_env_text, redact_url_credentials
+from .utils import encode_path, redact_env_text, redact_sensitive_dict, redact_url_credentials
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +30,10 @@ class DockhandAuthError(Exception):
 
 class DockhandAPIError(Exception):
     """Raised when a Dockhand API call returns a non-2xx status."""
+
+    JOB_POLL_DEADLINE_SECONDS = 300.0
+    JOB_POLL_INITIAL_INTERVAL = 0.25
+    JOB_POLL_MAX_INTERVAL = 2.0
 
     def __init__(self, status_code: int, detail: str, method: str = "", path: str = ""):
         self.status_code = status_code
@@ -50,13 +55,17 @@ class DockhandAuth:
 
     SESSION_TIMEOUT = timedelta(hours=23)
 
+    JOB_POLL_DEADLINE_SECONDS = 300.0
+    JOB_POLL_INITIAL_INTERVAL = 0.25
+    JOB_POLL_MAX_INTERVAL = 2.0
+
     def __init__(self, base_url: str, username: str = "", password: str = "", api_token: str = ""):
         self._base_url = base_url.rstrip("/")
         self._username = username
         self._password = password
         self._api_token = api_token
         self._login_lock = asyncio.Lock()
-        self._session_expires_at: Optional[datetime] = None
+        self._session_expires_at: datetime | None = None
         self.session_version = 0
 
     @property
@@ -70,7 +79,7 @@ class DockhandAuth:
             return True
         if self._session_expires_at is None:
             return False
-        return datetime.now(timezone.utc) < self._session_expires_at
+        return datetime.now(UTC) < self._session_expires_at
 
     async def ensure_authenticated(self, client: httpx.AsyncClient) -> None:
         """Re-authenticate if expired or not yet logged in."""
@@ -131,12 +140,14 @@ class DockhandAuth:
         # httpx automatically stores Set-Cookie headers in client.cookies.
         # Verify that at least one cookie was set.
         if not client.cookies:
+            raw_body = resp.text[:200]
+            safe_body = redact_env_text(raw_body) or raw_body
             raise DockhandAuthError(
                 "Dockhand login succeeded but no session cookies were returned. "
-                f"Response: {resp.text[:200]}"
+                f"Response: {safe_body}"
             )
 
-        self._session_expires_at = datetime.now(timezone.utc) + self.SESSION_TIMEOUT
+        self._session_expires_at = datetime.now(UTC) + self.SESSION_TIMEOUT
         self.session_version += 1
         logger.info("Authenticated with Dockhand (session valid for ~23h)")
 
@@ -151,6 +162,10 @@ class DockhandClient:
     - Generic get/post/put/delete returning parsed JSON
     - Proper async lifecycle (close / context manager)
     """
+
+    JOB_POLL_DEADLINE_SECONDS = 300.0
+    JOB_POLL_INITIAL_INTERVAL = 0.25
+    JOB_POLL_MAX_INTERVAL = 2.0
 
     def __init__(
         self,
@@ -173,7 +188,7 @@ class DockhandClient:
             follow_redirects=False,
             verify=verify_ssl,
         )
-        self._cached_default_env: Optional[int] = None
+        self._cached_default_env: int | None = None
         self._env_resolve_lock = asyncio.Lock()
 
     def _check_read_only(self, method: str, path: str) -> None:
@@ -197,7 +212,7 @@ class DockhandClient:
         await self.close()
 
 
-    async def resolve_environment_id(self, environment_id: Optional[int] = None) -> int:
+    async def resolve_environment_id(self, environment_id: int | None = None) -> int:
         """
         Resolve the target environment ID.
 
@@ -217,8 +232,10 @@ class DockhandClient:
         if env_var:
             try:
                 parsed_env = int(env_var)
-            except ValueError:
-                raise ValueError(f"Invalid DOCKHAND_DEFAULT_ENV '{env_var}': must be a positive integer environment ID.")
+            except ValueError as exc:
+                raise ValueError(
+                    f"Invalid DOCKHAND_DEFAULT_ENV '{env_var}': must be a positive integer environment ID."
+                ) from exc
             if parsed_env < 1:
                 raise ValueError(f"Invalid DOCKHAND_DEFAULT_ENV '{env_var}': must be a positive integer (>= 1).")
             return parsed_env
@@ -300,18 +317,18 @@ class DockhandClient:
     # ── Generic HTTP methods ─────────────────────────────────────────────
 
     async def get(
-        self, path: str, params: Optional[dict[str, Any]] = None
+        self, path: str, params: dict[str, Any] | None = None, *, redact: bool = True
     ) -> Any:
         """Authenticated GET returning parsed JSON."""
-        return await self._request("GET", path, params=params)
+        return await self._request("GET", path, params=params, redact=redact)
 
     async def post(
         self,
         path: str,
         json: Any = None,
-        params: Optional[dict[str, Any]] = None,
-        data: Optional[dict[str, Any]] = None,
-        files: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
+        data: dict[str, Any] | None = None,
+        files: dict[str, Any] | None = None,
     ) -> Any:
         """Authenticated POST returning parsed JSON."""
         return await self._request("POST", path, json_body=json, params=params, data=data, files=files)
@@ -320,7 +337,7 @@ class DockhandClient:
         self,
         path: str,
         json: Any = None,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
     ) -> Any:
         """Authenticated PUT returning parsed JSON."""
         return await self._request("PUT", path, json_body=json, params=params)
@@ -328,7 +345,7 @@ class DockhandClient:
     async def delete(
         self,
         path: str,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         json: Any = None,
     ) -> Any:
         """Authenticated DELETE returning parsed JSON. Some Dockhand DELETE
@@ -338,9 +355,9 @@ class DockhandClient:
     async def download_bytes(
         self,
         path: str,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         max_bytes: int = 32768,
-        on_chunk: Optional[Any] = None,
+        on_chunk: Any | None = None,
     ) -> tuple[bytes, bool, dict[str, str]]:
         """Stream an authenticated GET response up to max_bytes.
 
@@ -358,12 +375,14 @@ class DockhandClient:
             kwargs["params"] = clean_params
 
         current_version = self._auth.session_version
-        for attempt in range(2):
+        retried = False
+        while True:
             need_reauth = False
             try:
                 async with self._client.stream("GET", path, **kwargs) as resp:
-                    if resp.status_code == 401 and not self._auth.uses_token and attempt == 0:
+                    if resp.status_code == 401 and not self._auth.uses_token and not retried:
                         need_reauth = True
+                        retried = True
                     else:
                         self._raise_for_redirect(resp, "GET", path)
                         if resp.status_code >= 400:
@@ -395,6 +414,20 @@ class DockhandClient:
                                     truncated = True
                                     break
                         headers = {k.lower(): v for k, v in resp.headers.items()}
+                        if (
+                            on_chunk is None
+                            and not truncated
+                            and "application/json" in headers.get("content-type", "").lower()
+                        ):
+                            try:
+                                parsed_dl = json.loads(bytes(buf).decode("utf-8", errors="replace"))
+                            except (ValueError, TypeError):
+                                parsed_dl = None
+                            job_id = self._extract_job_id(parsed_dl)
+                            if job_id is not None:
+                                job_res = await self._poll_job(job_id, "GET", path, is_read=True)
+                                encoded = json.dumps(job_res).encode("utf-8")
+                                return encoded[:max_bytes], len(encoded) > max_bytes, headers
                         return bytes(buf[:max_bytes]), truncated, headers
             except httpx.RequestError as exc:
                 raise DockhandAPIError(
@@ -406,16 +439,16 @@ class DockhandClient:
             if need_reauth:
                 await self._auth.invalidate_and_retry(self._client, current_version)
 
-    # ── Health check shorthand ───────────────────────────────────────────
+    # ── Server-Sent Events (SSE) helpers ─────────────────────────────────
 
     async def post_sse(
-        self, path: str, json: Any = None, params: Optional[dict[str, Any]] = None
+        self, path: str, json: Any = None, params: dict[str, Any] | None = None
     ) -> Any:
         """POST returning Server-Sent Events. Parses the events and returns combined output."""
         return await self._request_sse("POST", path, json_body=json, params=params)
 
     async def put_sse(
-        self, path: str, json: Any = None, params: Optional[dict[str, Any]] = None
+        self, path: str, json: Any = None, params: dict[str, Any] | None = None
     ) -> Any:
         """PUT returning Server-Sent Events. Parses the events and returns combined output."""
         return await self._request_sse("PUT", path, json_body=json, params=params)
@@ -425,7 +458,7 @@ class DockhandClient:
         method: str,
         path: str,
         json_body: Any = None,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Make a request expecting an SSE stream and parse the data lines."""
         self._check_read_only(method, path)
@@ -434,7 +467,7 @@ class DockhandClient:
         clean_params = {k: v for k, v in params.items() if v is not None} if params else None
         
         headers = {"Accept": "text/event-stream"}
-        kwargs = {"headers": headers}
+        kwargs: dict[str, Any] = {"headers": headers}
         if json_body is not None:
             kwargs["json"] = json_body
         if clean_params:
@@ -464,7 +497,148 @@ class DockhandClient:
             detail = redact_env_text(raw_detail) or raw_detail
             raise DockhandAPIError(resp.status_code, detail, method, path)
 
-        return self._parse_sse_response(resp)
+        env_error = resp.headers.get("x-dockhand-env-error", "").strip()
+        if env_error:
+            raise DockhandAPIError(503, f"Environment error: {env_error}", method, path)
+
+        parsed = self._parse_sse_response(resp, method=method, path=path)
+        job_id = self._extract_job_id(parsed)
+        if job_id is not None:
+            polled = await self._poll_job(job_id, method, path, is_read=False)
+            return self._redact_api_result(method, path, polled)
+        return self._redact_api_result(method, path, parsed)
+
+    @staticmethod
+    def _parse_json_or_raise(resp: httpx.Response, method: str, path: str) -> Any:
+        try:
+            return resp.json()
+        except (json.JSONDecodeError, ValueError) as exc:
+            raw_snippet = resp.text[:200] if resp.text else ""
+            safe_snippet = redact_env_text(raw_snippet) or raw_snippet
+            raise DockhandAPIError(
+                resp.status_code,
+                f"Malformed JSON response: {safe_snippet}",
+                method,
+                path,
+            ) from exc
+
+    @staticmethod
+    def _extract_job_id(data: Any) -> str | None:
+        if (
+            isinstance(data, dict)
+            and set(data.keys()) == {"jobId"}
+            and isinstance(data["jobId"], str)
+            and data["jobId"].strip()
+        ):
+            return data["jobId"].strip()
+        return None
+
+    @staticmethod
+    def _normalize_job_outcome(
+        job: dict[str, Any],
+        method: str,
+        path: str,
+        *,
+        is_read: bool,
+    ) -> Any:
+        status = str(job.get("status", "")).lower()
+        result = job.get("result")
+        lines = job.get("lines") if isinstance(job.get("lines"), list) else []
+
+        if is_read:
+            if status in ("error", "failed"):
+                err_msg = (
+                    result.get("error")
+                    if isinstance(result, dict) and result.get("error")
+                    else job.get("error") or "Background job failed"
+                )
+                safe_err = redact_env_text(str(err_msg)) or str(err_msg)
+                raise DockhandAPIError(500, safe_err, method, path)
+            if isinstance(result, dict) and set(result.keys()) == {"error"} and result["error"]:
+                safe_err = redact_env_text(str(result["error"])) or str(result["error"])
+                raise DockhandAPIError(500, safe_err, method, path)
+            return result
+
+        had_failure = status in ("error", "failed")
+        output_parts: list[str] = []
+        if job.get("error"):
+            had_failure = True
+            output_parts.append(str(job["error"]))
+
+        for entry in (lines or []):
+            if not isinstance(entry, dict):
+                continue
+            ev = str(entry.get("event", "")).lower()
+            data = entry.get("data")
+            if ev == "error":
+                had_failure = True
+            if isinstance(data, dict):
+                for key in ("output", "line", "message"):
+                    if data.get(key) is not None:
+                        output_parts.append(str(data[key]))
+                if data.get("error"):
+                    output_parts.append(str(data["error"]))
+                    had_failure = True
+                if "success" in data and not bool(data["success"]):
+                    had_failure = True
+                if str(data.get("type", "")).lower() == "error" or str(data.get("status", "")).lower() == "error":
+                    had_failure = True
+                if data.get("cancelled") is True:
+                    had_failure = True
+                summary = data.get("summary")
+                if isinstance(summary, dict) and summary.get("failed"):
+                    had_failure = True
+
+        if isinstance(result, dict):
+            if "success" in result and not bool(result["success"]):
+                had_failure = True
+            if result.get("error"):
+                had_failure = True
+            if str(result.get("status", "")).lower() == "error" or str(result.get("type", "")).lower() == "error":
+                had_failure = True
+            if result.get("cancelled") is True:
+                had_failure = True
+            summary = result.get("summary")
+            if isinstance(summary, dict) and summary.get("failed"):
+                had_failure = True
+            out = dict(result)
+            out["success"] = not had_failure
+            if output_parts and "output" not in out:
+                out["output"] = "\n".join(output_parts)
+            return out
+
+        return {
+            "success": not had_failure,
+            "result": result,
+            "output": "\n".join(output_parts),
+        }
+
+    async def _poll_job(
+        self,
+        job_id: str,
+        method: str,
+        path: str,
+        *,
+        is_read: bool,
+    ) -> Any:
+        job_path = f"/api/jobs/{encode_path(job_id)}"
+        deadline = time.monotonic() + self.JOB_POLL_DEADLINE_SECONDS
+        interval = self.JOB_POLL_INITIAL_INTERVAL
+
+        while True:
+            resp = await self._request_raw("GET", job_path)
+            job = self._parse_json_or_raise(resp, "GET", job_path)
+            if not isinstance(job, dict):
+                raise DockhandAPIError(502, "Unexpected non-object job payload", "GET", job_path)
+            status = str(job.get("status", "")).lower()
+            if status in ("done", "completed", "complete", "error", "failed"):
+                return self._normalize_job_outcome(job, method, path, is_read=is_read)
+
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return {"success": False, "pending": True, "jobId": job_id}
+            await asyncio.sleep(min(interval, remaining))
+            interval = min(interval * 2.0, self.JOB_POLL_MAX_INTERVAL)
 
     @staticmethod
     def _raise_for_redirect(resp: httpx.Response, method: str, path: str) -> None:
@@ -489,14 +663,16 @@ class DockhandClient:
             )
 
     @staticmethod
-    def _parse_sse_response(resp: httpx.Response) -> dict[str, Any]:
+    def _parse_sse_response(
+        resp: httpx.Response,
+        method: str = "",
+        path: str = "",
+    ) -> dict[str, Any]:
         content_type = resp.headers.get("content-type", "").lower()
         if "application/json" in content_type:
-            return resp.json()
+            return DockhandClient._parse_json_or_raise(resp, method, path)
         if "text/html" in content_type:
             return {"success": False, "output": resp.text[:500]}
-
-        import json as json_lib
 
         text = resp.text
         lines = text.splitlines()
@@ -519,8 +695,8 @@ class DockhandClient:
         def _process_payload(payload: str, event_name: str) -> None:
             nonlocal saw_terminal, had_failure
             try:
-                data = json_lib.loads(payload)
-            except json_lib.JSONDecodeError:
+                data = json.loads(payload)
+            except json.JSONDecodeError:
                 combined_output.append(payload)
                 return
 
@@ -585,6 +761,7 @@ class DockhandClient:
 
         success = saw_terminal and not had_failure
         output = "\n".join(combined_output) if combined_output else text
+        output = redact_env_text(output) or ""
         return {
             "success": success,
             "output": output,
@@ -595,35 +772,64 @@ class DockhandClient:
         resp = await self._request_raw("GET", "/api/health")
         content_type = resp.headers.get("content-type", "")
         if "application/json" in content_type:
-            return resp.json()
+            return self._parse_json_or_raise(resp, "GET", "/api/health")
         return {"status": resp.text.strip() or "ok", "statusCode": resp.status_code}
 
     # ── Internal request plumbing ────────────────────────────────────────
+
+    # Documented one-time plaintext token creation endpoints that intentionally return raw tokens
+    _RAW_TOKEN_CREATION_ENDPOINTS = frozenset(
+        {
+            ("POST", "/api/auth/tokens"),
+            ("POST", "/api/hawser/tokens"),
+        }
+    )
+
+    @classmethod
+    def _redact_api_result(cls, method: str, path: str, data: Any) -> Any:
+        """Apply centralized response redaction except on documented one-time token creation endpoints."""
+        if (method.upper(), path) in cls._RAW_TOKEN_CREATION_ENDPOINTS:
+            return data
+        if isinstance(data, (dict, list)):
+            return redact_sensitive_dict(data)
+        return data
 
     async def _request(
         self,
         method: str,
         path: str,
         json_body: Any = None,
-        params: Optional[dict[str, Any]] = None,
-        data: Optional[dict[str, Any]] = None,
-        files: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
+        data: dict[str, Any] | None = None,
+        files: dict[str, Any] | None = None,
+        *,
+        redact: bool = True,
     ) -> Any:
         """
         Make an authenticated request, parse JSON, and handle errors.
-        Retries once on 401 after re-login.
+        Retries once on 401 after re-login, and transparently polls background jobs.
         """
         resp = await self._request_raw(method, path, json_body=json_body, params=params, data=data, files=files)
-        return self._parse_response(resp)
+        parsed = self._parse_response(resp, method=method, path=path)
+        job_id = self._extract_job_id(parsed)
+        if job_id is not None:
+            polled = await self._poll_job(
+                job_id,
+                method,
+                path,
+                is_read=(method.upper() in ("GET", "HEAD", "OPTIONS")),
+            )
+            return self._redact_api_result(method, path, polled) if redact else polled
+        return self._redact_api_result(method, path, parsed) if redact else parsed
 
     async def _request_raw(
         self,
         method: str,
         path: str,
         json_body: Any = None,
-        params: Optional[dict[str, Any]] = None,
-        data: Optional[dict[str, Any]] = None,
-        files: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
+        data: dict[str, Any] | None = None,
+        files: dict[str, Any] | None = None,
     ) -> httpx.Response:
         """
         Make an authenticated request with transparent 401 retry.
@@ -692,11 +898,11 @@ class DockhandClient:
         return resp
 
     @staticmethod
-    def _parse_response(resp: httpx.Response) -> Any:
+    def _parse_response(resp: httpx.Response, method: str = "", path: str = "") -> Any:
         """Parse response body as JSON, falling back to plain text."""
         content_type = resp.headers.get("content-type", "")
         if "application/json" in content_type:
-            return resp.json()
+            return DockhandClient._parse_json_or_raise(resp, method, path)
         text = resp.text.strip()
         if text:
             return text

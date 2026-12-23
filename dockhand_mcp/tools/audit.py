@@ -2,8 +2,11 @@
 Audit log management tools.
 """
 
-from mcp.server.fastmcp import FastMCP, Context
-from dockhand_mcp.utils import validate_positive_int
+from typing import Any
+
+from mcp.server.fastmcp import Context, FastMCP
+
+from dockhand_mcp.utils import get_client, validate_non_negative_int, validate_positive_int
 
 _MAX_AUDIT_LIMIT = 500
 
@@ -21,21 +24,20 @@ def _compact_audit(a: dict) -> dict:
 
 
 async def get_audit_log(
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
     limit: int = 100,
     offset: int = 0,
     username: str | None = None,
     action: str | None = None
-) -> list:
+) -> list | dict:
     """Get the audit log of actions performed in Dockhand."""
     limit = validate_positive_int(limit, "limit", max_value=_MAX_AUDIT_LIMIT)
-    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
-        raise ValueError(f"Invalid 'offset' value {offset!r}: must be a non-negative integer.")
-    client = ctx.request_context.lifespan_context["dockhand"]
-    params = {"limit": limit, "offset": offset}
+    offset = validate_non_negative_int(offset, "offset")
+    client = get_client(ctx)
+    params: dict[str, Any] = {"limit": limit, "offset": offset}
     if environment_id is not None:
-        params["env"] = environment_id
+        params["environmentId"] = environment_id
     if username:
         params["username"] = username
     if action:
@@ -44,16 +46,14 @@ async def get_audit_log(
     logs = await client.get("/api/audit", params=params)
     if isinstance(logs, list):
         return [_compact_audit(l) for l in logs]
-    elif isinstance(logs, dict) and "data" in logs:
-        data = logs["data"]
-        if isinstance(data, list):
-            logs["data"] = [_compact_audit(l) for l in data]
+    elif isinstance(logs, dict) and isinstance(logs.get("logs"), list):
+        logs["logs"] = [_compact_audit(l) for l in logs["logs"]]
         return logs
     return logs
 
-async def get_audit_users(ctx: Context = None) -> list:
+async def get_audit_users(ctx: Context | None = None) -> list:
     """Get a list of users who have generated audit events."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.get("/api/audit/users")
 
 def register_audit_tools(mcp: FastMCP) -> None:

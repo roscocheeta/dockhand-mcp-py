@@ -3,8 +3,10 @@ Image management tools.
 """
 
 from typing import Any
-from mcp.server.fastmcp import FastMCP, Context
-from dockhand_mcp.utils import encode_path, paginate_items, safe_glob_match, truncate_id, strip_nulls
+
+from mcp.server.fastmcp import Context, FastMCP
+
+from dockhand_mcp.utils import encode_path, get_client, paginate_items, safe_glob_match, strip_nulls, truncate_id
 
 
 def _compact_image(img: dict) -> dict:
@@ -19,7 +21,7 @@ def _compact_image(img: dict) -> dict:
 
 async def list_images(
     environment_id: int | None = None,
-    ctx: Context = None,
+    ctx: Context | None = None,
     search: str | None = None,
     limit: int | None = None,
     offset: int = 0,
@@ -33,7 +35,7 @@ async def list_images(
         limit: Optional maximum number of items to return (returns pagination envelope when set).
         offset: Zero-based starting offset for pagination (default 0).
     """
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     images = await client.get("/api/images", params={"env": await client.resolve_environment_id(environment_id)})
     if isinstance(images, list):
         ordered = sorted(
@@ -52,22 +54,22 @@ async def list_images(
         return paginate_items(items, limit=limit, offset=offset)
     return images
 
-async def get_image_history(image_id: str, ctx: Context = None, environment_id: int | None = None) -> list:
+async def get_image_history(image_id: str, ctx: Context | None = None, environment_id: int | None = None) -> list:
     """Get history for an image."""
     if isinstance(image_id, int) and not isinstance(image_id, bool):
         environment_id, image_id, ctx = image_id, str(ctx), environment_id
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.get(
         f"/api/images/{encode_path(image_id)}/history", 
         params={"env": await client.resolve_environment_id(environment_id)}
     )
     return strip_nulls(data)
 
-async def remove_image(image_id: str, ctx: Context = None, environment_id: int | None = None) -> dict:
+async def remove_image(image_id: str, ctx: Context | None = None, environment_id: int | None = None) -> dict:
     """Remove/delete an image from the environment."""
     if isinstance(image_id, int):
         environment_id, image_id, ctx = image_id, str(ctx), environment_id
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.delete(
         f"/api/images/{encode_path(image_id)}", 
         params={"env": await client.resolve_environment_id(environment_id)}
@@ -75,7 +77,7 @@ async def remove_image(image_id: str, ctx: Context = None, environment_id: int |
 
 async def pull_image(
     image: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
     scan_after_pull: bool = False,
 ) -> dict:
@@ -86,8 +88,8 @@ async def pull_image(
     """
     if isinstance(image, int):
         environment_id, image, ctx = image, str(ctx), environment_id
-    client = ctx.request_context.lifespan_context["dockhand"]
-    body = {"image": image}
+    client = get_client(ctx)
+    body: dict[str, Any] = {"image": image}
     if scan_after_pull:
         body["scanAfterPull"] = True
         
@@ -101,13 +103,13 @@ async def tag_image(
     image_id: str,
     repo: str,
     tag: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
 ) -> dict:
     """Tag an existing image."""
     if isinstance(image_id, int):
         environment_id, image_id, repo, tag, ctx = image_id, str(repo), tag, ctx, environment_id
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post(
         f"/api/images/{encode_path(image_id)}/tag", 
         json={"repo": repo, "tag": tag}, 
@@ -117,7 +119,7 @@ async def tag_image(
 async def push_image(
     image_id: str,
     registry_id: int,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
     image_name: str | None = None,
     new_tag: str | None = None,
@@ -134,7 +136,7 @@ async def push_image(
     """
     if isinstance(image_id, int):
         environment_id, image_id, registry_id, ctx = image_id, str(registry_id), ctx, environment_id
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     body = {
         "imageId": image_id,
         "registryId": registry_id

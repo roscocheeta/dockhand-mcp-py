@@ -245,7 +245,7 @@ async def test_tool_hardening_containers_envs_stacks_git_audit_security(mock_ctx
         "run_schedule",
         "run_backup_config",
         "init_backup_destination",
-        "trigger_git_webhook",
+        "deploy_git_repository",
         "export_vulnerabilities",
     ):
         assert get_tool_annotations(tool_name).destructiveHint is True
@@ -256,9 +256,9 @@ async def test_tool_hardening_containers_envs_stacks_git_audit_security(mock_ctx
 
     # M3: registry URL validation
     with pytest.raises(ValueError, match="Invalid registry URL"):
-        await create_registry(1, "bad", "custom", "file:///etc/passwd", ctx=mock_ctx)
+        await create_registry("bad", "file:///etc/passwd", ctx=mock_ctx)
     with pytest.raises(ValueError, match="Invalid registry URL"):
-        await update_registry(1, 2, ctx=mock_ctx, url="ftp://bad.host")
+        await update_registry(2, ctx=mock_ctx, url="ftp://bad.host")
 
     # M4: Windows reserved export filenames & relative DOCKHAND_EXPORT_DIR rejection (before mkdir/download)
     from dockhand_mcp.tools.security import export_vulnerabilities
@@ -302,13 +302,13 @@ async def test_tool_hardening_containers_envs_stacks_git_audit_security(mock_ctx
         assert "tlsKey" not in envs["environments"][0]
 
         # H3: get_stack_deploy_log redacts secrets in dict & bare string
-        respx.get("http://dockhand.test/api/stacks/app/deploys/1/log?env=1").mock(
+        respx.get("http://dockhand.test/api/stacks/app/deploys/1/log").mock(
             return_value=Response(200, json={"log": "API_TOKEN=deploy_secret\nstatus=ok"})
         )
         dlog = await get_stack_deploy_log("app", 1, ctx=mock_ctx, environment_id=1)
         assert "deploy_secret" not in dlog["log"] and "***REDACTED***" in dlog["log"]
 
-        respx.get("http://dockhand.test/api/stacks/app/deploys/2/log?env=1").mock(
+        respx.get("http://dockhand.test/api/stacks/app/deploys/2/log").mock(
             return_value=Response(200, text="DB_PASSWORD=raw_deploy_secret\nline2")
         )
         slog = await get_stack_deploy_log("app", 2, ctx=mock_ctx, environment_id=1)
