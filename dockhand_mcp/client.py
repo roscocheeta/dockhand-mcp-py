@@ -19,7 +19,7 @@ from typing import Any, Optional
 
 import httpx
 
-from .utils import encode_path, redact_env_text, redact_url_credentials
+from .utils import encode_path, redact_env_text, redact_sensitive_dict, redact_url_credentials
 
 logger = logging.getLogger(__name__)
 
@@ -315,10 +315,10 @@ class DockhandClient:
     # ── Generic HTTP methods ─────────────────────────────────────────────
 
     async def get(
-        self, path: str, params: Optional[dict[str, Any]] = None
+        self, path: str, params: Optional[dict[str, Any]] = None, *, redact: bool = True
     ) -> Any:
         """Authenticated GET returning parsed JSON."""
-        return await self._request("GET", path, params=params)
+        return await self._request("GET", path, params=params, redact=redact)
 
     async def post(
         self,
@@ -500,8 +500,9 @@ class DockhandClient:
         parsed = self._parse_sse_response(resp, method=method, path=path)
         job_id = self._extract_job_id(parsed)
         if job_id is not None:
-            return await self._poll_job(job_id, method, path, is_read=False)
-        return parsed
+            polled = await self._poll_job(job_id, method, path, is_read=False)
+            return self._redact_api_result(method, path, polled)
+        return self._redact_api_result(method, path, parsed)
 
     @staticmethod
     def _parse_json_or_raise(resp: httpx.Response, method: str, path: str) -> Any:
@@ -756,6 +757,7 @@ class DockhandClient:
 
         success = saw_terminal and not had_failure
         output = "\n".join(combined_output) if combined_output else text
+        output = redact_env_text(output) or ""
         return {
             "success": success,
             "output": output,
@@ -771,6 +773,23 @@ class DockhandClient:
 
     # ── Internal request plumbing ────────────────────────────────────────
 
+    # Documented one-time plaintext token creation endpoints that intentionally return raw tokens
+    _RAW_TOKEN_CREATION_ENDPOINTS = frozenset(
+        {
+            ("POST", "/api/auth/tokens"),
+            ("POST", "/api/hawser/tokens"),
+        }
+    )
+
+    @classmethod
+    def _redact_api_result(cls, method: str, path: str, data: Any) -> Any:
+        """Apply centralized response redaction except on documented one-time token creation endpoints."""
+        if (method.upper(), path) in cls._RAW_TOKEN_CREATION_ENDPOINTS:
+            return data
+        if isinstance(data, (dict, list)):
+            return redact_sensitive_dict(data)
+        return data
+
     async def _request(
         self,
         method: str,
@@ -779,6 +798,8 @@ class DockhandClient:
         params: Optional[dict[str, Any]] = None,
         data: Optional[dict[str, Any]] = None,
         files: Optional[dict[str, Any]] = None,
+        *,
+        redact: bool = True,
     ) -> Any:
         """
         Make an authenticated request, parse JSON, and handle errors.
@@ -788,13 +809,14 @@ class DockhandClient:
         parsed = self._parse_response(resp, method=method, path=path)
         job_id = self._extract_job_id(parsed)
         if job_id is not None:
-            return await self._poll_job(
+            polled = await self._poll_job(
                 job_id,
                 method,
                 path,
                 is_read=(method.upper() in ("GET", "HEAD", "OPTIONS")),
             )
-        return parsed
+            return self._redact_api_result(method, path, polled) if redact else polled
+        return self._redact_api_result(method, path, parsed) if redact else parsed
 
     async def _request_raw(
         self,

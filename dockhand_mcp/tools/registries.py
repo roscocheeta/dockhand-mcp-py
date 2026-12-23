@@ -5,18 +5,19 @@ Docker Registry management tools.
 from typing import Any
 from mcp.server.fastmcp import FastMCP, Context
 from pydantic import StrictInt
-from dockhand_mcp.utils import encode_path, strip_nulls, validate_http_url
+from dockhand_mcp.utils import encode_path, redact_url_credentials, strip_nulls, validate_http_url
 
 _MAX_DHI_CATALOG_LIMIT = 100
 _DHI_DESC_MAX_CHARS = 160
 
 
 def _compact_registry(r: dict) -> dict:
-    """Keep only essential fields and strip passwords for security/efficiency."""
+    """Keep only essential fields, redact URL credentials, and strip passwords."""
+    raw_url = r.get("Url") or r.get("url")
     compact = {
         "Id": r.get("Id") or r.get("id"),
         "Name": r.get("Name") or r.get("name"),
-        "Url": r.get("Url") or r.get("url"),
+        "Url": redact_url_credentials(raw_url) if isinstance(raw_url, str) else raw_url,
         "Username": r.get("Username") or r.get("username"),
         "Type": r.get("Type") or r.get("type"),
         "EnvironmentId": r.get("EnvironmentId") or r.get("environmentId"),

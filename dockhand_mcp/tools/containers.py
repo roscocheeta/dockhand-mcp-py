@@ -189,6 +189,7 @@ async def get_container_logs(
     text = data["logs"] if isinstance(data, dict) and "logs" in data else (data if isinstance(data, str) else str(data))
     if not timestamps and text:
         text = "".join(_RFC3339_PREFIX_RE.sub("", line) for line in text.splitlines(keepends=True))
+    text = redact_env_text(text) or ""
     text, truncated = truncate_utf8_bytes(text, _MAX_CONTAINER_LOG_BYTES)
     if truncated:
         return text + f"\n... [TRUNCATED AT {_MAX_CONTAINER_LOG_BYTES} BYTES]"
@@ -263,8 +264,7 @@ async def get_container_file_content(
     if not raw:
         return ""
     text = extract_streamed_text(raw, headers, stream_truncated)
-    if is_sensitive_file_path(path):
-        text = redact_file_content(text, path)
+    text = redact_file_content(text, path)
     text, utf8_truncated = truncate_utf8_bytes(text, max_bytes)
     if stream_truncated or utf8_truncated:
         return text + f"\n\n[...truncated at {max_bytes} bytes. Use max_bytes parameter to read more.]"
@@ -693,10 +693,13 @@ async def run_container_exec(
         for stream_key in ("stdout", "stderr", "output"):
             val = data.get(stream_key)
             if isinstance(val, str):
-                clipped, was_truncated = truncate_utf8_bytes(val, max_bytes)
+                cleaned = redact_env_text(val) or ""
+                clipped, was_truncated = truncate_utf8_bytes(cleaned, max_bytes)
                 if was_truncated:
                     data[stream_key] = clipped + f"\n... [TRUNCATED AT {max_bytes} BYTES]"
                     data["truncated"] = True
+                else:
+                    data[stream_key] = clipped
     return data
 
 async def delete_container_file(

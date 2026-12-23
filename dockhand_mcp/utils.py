@@ -135,15 +135,36 @@ def strip_nulls(data: Any) -> Any:
     return data
 
 
+def _is_sensitive_label_key(key: str) -> bool:
+    """Classify container label keys without over-redacting Traefik router/middleware names."""
+    k_lower = str(key).lower()
+    if "basicauth.users" in k_lower or "digestauth.users" in k_lower:
+        return True
+    if k_lower.startswith("traefik."):
+        parts = k_lower.split(".")
+        # e.g. traefik.http.routers.<name>.<setting> or traefik.http.middlewares.<name>.<setting>
+        if len(parts) >= 5 and parts[2] in ("routers", "middlewares", "services"):
+            setting = ".".join(parts[4:])
+            return is_secret_key(setting) or is_sensitive_dict_key(setting)
+    return is_secret_key(key) or is_sensitive_dict_key(key)
+
+
 def filter_labels(labels: dict | None) -> dict | None:
-    """Strip verbose Docker Compose and Build labels."""
+    """Strip verbose Docker Compose/Build labels and redact sensitive label values."""
     if not labels:
         return labels
     prefixes_to_strip = ("org.opencontainers.", "com.docker.", "net.nr-ops.", "com.docker.compose.")
-    return {
-        k: v for k, v in labels.items()
-        if not k.startswith(prefixes_to_strip)
-    }
+    cleaned: dict[str, Any] = {}
+    for k, v in labels.items():
+        if k.startswith(prefixes_to_strip):
+            continue
+        if _is_sensitive_label_key(k):
+            cleaned[k] = "***REDACTED***" if v not in (None, "", "***", "***REDACTED***") else v
+        elif isinstance(v, str):
+            cleaned[k] = _redact_inline_secrets(v)
+        else:
+            cleaned[k] = v
+    return cleaned
 
 
 # Unambiguous secret substrings in environment variable keys
@@ -167,10 +188,13 @@ _KEY_TOKEN_SPLIT_RE = re.compile(r"[^A-Z0-9]+")
 # Dict field names (lowercased) that should never be treated as secret values
 _NON_SECRET_DICT_KEYS = {
     "key", "name", "id", "type", "authtype", "auth_type", "authenabled",
-    "auth_enabled", "tokenprefix", "token_prefix", "injectedsecretkeys",
-    "secretproviderid", "secret_provider_id", "haspassword", "hassshkey",
-    "hastlskey", "hashawsertoken", "hascredentials", "iskey", "is_secret",
-    "issecret",
+    "auth_enabled", "authmethod", "auth_method", "authprovider", "auth_provider",
+    "tokenprefix", "token_prefix", "tokenid", "token_id", "tokenexpiresat",
+    "token_expires_at", "injectedsecretkeys", "secretproviderid",
+    "secret_provider_id", "credentialid", "credential_id", "publickey",
+    "public_key", "passkeyid", "passkey_id", "keyid", "key_id",
+    "haspassword", "hassshkey", "hastlskey", "hashawsertoken",
+    "hascredentials", "iskey", "is_secret", "issecret",
 }
 
 # Patterns that indicate a sensitive dictionary field name (lowercased)
@@ -263,6 +287,9 @@ _ENV_LINE_RE = re.compile(
 )
 _YAML_KV_LINE_RE = re.compile(
     r"^(\s*(?:-\s+)?)([\"']?)([A-Za-z_][A-Za-z0-9_.-]*)\2(\s*:\s*)(\S.*)$"
+)
+_YAML_EMPTY_KEY_RE = re.compile(
+    r"^(\s*(?:-\s+)?)([\"']?)([A-Za-z_][A-Za-z0-9_.-]*)\2(\s*:\s*)$"
 )
 _YAML_FLOW_KV_RE = re.compile(
     r"([\"']?)([A-Za-z_][A-Za-z0-9_.-]*)\1([ \t]*:[ \t]*)(?:\"(?:\\.|[^\"\\])*\"|'(?:''|[^'])*'|[^\s,}\]\"'][^,}\]]*)"
@@ -436,8 +463,13 @@ def redact_env_text(raw_text: str | None) -> str | None:
 
         line_indent = len(body) - len(stripped)
         if block_secret_indent is not None:
-            if line_indent > block_secret_indent:
-                out_lines.append(f"{' ' * line_indent}***REDACTED***{ending}")
+            if line_indent > block_secret_indent or (
+                line_indent == block_secret_indent and stripped.startswith("- ")
+            ):
+                if stripped.startswith("- "):
+                    out_lines.append(f"{' ' * line_indent}- ***REDACTED***{ending}")
+                else:
+                    out_lines.append(f"{' ' * line_indent}***REDACTED***{ending}")
                 continue
             block_secret_indent = None
 
@@ -446,10 +478,11 @@ def redact_env_text(raw_text: str | None) -> str | None:
             prefix, open_q, key, sep, val = m_env.groups()
             if is_secret_key(key):
                 val_stripped = val.strip()
+                # Only enter multiline mode if a leading quote has no closing quote on the same line
                 if (
                     len(val_stripped) >= 1
                     and val_stripped[0] in ('"', "'")
-                    and (len(val_stripped) == 1 or not val_stripped.endswith(val_stripped[0]))
+                    and re.search(rf"(?<!\\){re.escape(val_stripped[0])}", val_stripped[1:]) is None
                 ):
                     multiline_env_quote = val_stripped[0]
                     out_lines.append(f"{prefix}{open_q}{key}{sep}{multiline_env_quote}***REDACTED***{ending}")
@@ -469,11 +502,22 @@ def redact_env_text(raw_text: str | None) -> str | None:
                     block_secret_indent = len(indent)
                     out_lines.append(line)
                     continue
+                if val.startswith("[") and val.endswith("]"):
+                    out_lines.append(f"{indent}{quote}{key}{quote}{sep}[***REDACTED***]{ending}")
+                    continue
                 if not val.startswith(("{", "[")):
                     out_lines.append(f"{indent}{quote}{key}{quote}{sep}***REDACTED***{ending}")
                     continue
             elif "://" in val and not val.startswith(("{", "[")):
                 out_lines.append(f"{indent}{quote}{key}{quote}{sep}{_redact_inline_urls(val)}{ending}")
+                continue
+
+        m_yaml_empty = _YAML_EMPTY_KEY_RE.match(body)
+        if m_yaml_empty:
+            indent, _, key, _ = m_yaml_empty.groups()
+            if is_secret_key(key):
+                block_secret_indent = len(indent)
+                out_lines.append(line)
                 continue
 
         if (stripped.startswith("{") and stripped.endswith("}")) or (
@@ -602,7 +646,7 @@ def redact_url_credentials(url: str) -> str:
         if ":" in userinfo:
             user, _, _ = userinfo.partition(":")
             authority = f"{user}:***REDACTED***@{host}"
-        elif scheme.lower() in ("http", "https", "ws", "wss"):
+        elif scheme.lower() in ("http", "https", "ws", "wss", "git", "oci", "s3"):
             authority = f"***REDACTED***@{host}"
         working = f"{scheme}://{authority}{tail}"
 
@@ -615,11 +659,38 @@ def redact_url_credentials(url: str) -> str:
     scheme, _, rest = working.partition("://")
     if scheme.lower() not in (
         "http", "https", "ws", "wss", "tcp", "unix", "ssh", "sftp",
+        "oci", "file", "s3", "git",
         "postgres", "postgresql", "mysql", "redis", "rediss", "mongodb", "mongodb+srv", "amqp", "amqps",
     ) and rest:
         return f"{prefix}{scheme}://***REDACTED***"
 
     return f"{prefix}{working}"
+
+
+def _redact_secret_subtree(value: Any) -> Any:
+    """Redact all leaf string/numeric values inside a nested dict/list under a sensitive key."""
+    if isinstance(value, dict):
+        has_sibling_value = "value" in value
+        out: dict[str, Any] = {}
+        for k, v in value.items():
+            k_lower = str(k).lower()
+            is_meta_scalar = (
+                not isinstance(v, (dict, list))
+                and k_lower in _NON_SECRET_DICT_KEYS
+                and (k_lower != "key" or has_sibling_value)
+            )
+            if is_meta_scalar:
+                out[k] = v
+            else:
+                out[k] = _redact_secret_subtree(v)
+        return out
+    if isinstance(value, list):
+        return [_redact_secret_subtree(item) for item in value]
+    if isinstance(value, str):
+        return "***REDACTED***" if value not in ("", "***", "***REDACTED***", "********") else value
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return "***REDACTED***"
+    return value
 
 
 def redact_sensitive_dict(data: Any) -> Any:
@@ -629,6 +700,7 @@ def redact_sensitive_dict(data: Any) -> Any:
     Handles:
     - Structured env var lists (`variables` / `envVars`: `[{'key': ..., 'value': ..., 'isSecret': ...}]`)
     - Dict fields whose names indicate secrets (`webhookSecret`, `clientSecret`, `bindPassword`, etc.)
+    - Nested dicts under sensitive keys (`{"token": {"value": ...}}`)
     - Lists of secret strings (`recoveryCodes`, `backupCodes`, `tokens`, etc.)
     - CLI flag arrays (`Cmd`, `Entrypoint`, etc., e.g. `["redis-server", "--requirepass", "secret"]`)
     - Embedded credentials in URLs, connection strings, Bearer tokens, and restic/Apprise URIs
@@ -639,19 +711,29 @@ def redact_sensitive_dict(data: Any) -> Any:
     if not isinstance(data, dict):
         return data
 
-    # Check if this dict itself is a {key, value} env variable entry
-    if "key" in data and "value" in data and isinstance(data.get("key"), str):
-        copied = dict(data)
-        val = copied.get("value")
-        if copied.get("isSecret") is True or is_secret_key(copied["key"]):
-            if val not in (None, "", "***", "***REDACTED***"):
-                copied["value"] = "***REDACTED***"
-        elif isinstance(val, str):
-            copied["value"] = _redact_inline_secrets(val)
-        return copied
+    is_kv_entry = "key" in data and "value" in data and isinstance(data.get("key"), str)
 
     result: dict[str, Any] = {}
     for k, v in data.items():
+        if is_kv_entry and k == "value":
+            entry_is_secret = (
+                data.get("isSecret") is True
+                or is_secret_key(data["key"])
+                or is_sensitive_dict_key(data["key"])
+            )
+            if entry_is_secret:
+                if isinstance(v, (dict, list)):
+                    result[k] = _redact_secret_subtree(v)
+                else:
+                    result[k] = "***REDACTED***" if v not in (None, "", "***", "***REDACTED***") else v
+            elif isinstance(v, (dict, list)):
+                result[k] = redact_sensitive_dict(v)
+            elif isinstance(v, str):
+                result[k] = _redact_inline_secrets(v)
+            else:
+                result[k] = v
+            continue
+
         k_lower = str(k).lower()
 
         if isinstance(v, list):
@@ -660,7 +742,7 @@ def redact_sensitive_dict(data: Any) -> Any:
             elif is_sensitive_dict_key(k):
                 result[k] = [
                     "***REDACTED***" if isinstance(item, str) and item not in ("", "***", "***REDACTED***", "********")
-                    else redact_sensitive_dict(item)
+                    else _redact_secret_subtree(item)
                     for item in v
                 ]
             else:
@@ -668,7 +750,10 @@ def redact_sensitive_dict(data: Any) -> Any:
             continue
 
         if isinstance(v, dict):
-            result[k] = redact_sensitive_dict(v)
+            if is_sensitive_dict_key(k):
+                result[k] = _redact_secret_subtree(v)
+            else:
+                result[k] = redact_sensitive_dict(v)
             continue
 
         if isinstance(v, str):
