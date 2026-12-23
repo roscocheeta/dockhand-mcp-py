@@ -256,9 +256,9 @@ async def test_tool_hardening_containers_envs_stacks_git_audit_security(mock_ctx
 
     # M3: registry URL validation
     with pytest.raises(ValueError, match="Invalid registry URL"):
-        await create_registry(1, "bad", "custom", "file:///etc/passwd", ctx=mock_ctx)
+        await create_registry("bad", "file:///etc/passwd", ctx=mock_ctx)
     with pytest.raises(ValueError, match="Invalid registry URL"):
-        await update_registry(1, 2, ctx=mock_ctx, url="ftp://bad.host")
+        await update_registry(2, ctx=mock_ctx, url="ftp://bad.host")
 
     # M4: Windows reserved export filenames & relative DOCKHAND_EXPORT_DIR rejection (before mkdir/download)
     from dockhand_mcp.tools.security import export_vulnerabilities

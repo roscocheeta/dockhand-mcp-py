@@ -25,7 +25,7 @@ async def test_list_registries_strips_passwords(mock_client):
     ]
     
     with respx.mock:
-        respx.get("http://dockhand.test/api/registries?env=1").mock(return_value=Response(200, json=mock_data))
+        respx.get("http://dockhand.test/api/registries").mock(return_value=Response(200, json=mock_data))
         
         result = await list_registries(environment_id=1, ctx=mock_ctx)
         
@@ -36,9 +36,9 @@ async def test_list_registries_strips_passwords(mock_client):
         assert "Password" not in result[0]
         assert "password" not in result[0]
 
-        # Test non-list branch
-        respx.get("http://dockhand.test/api/registries?env=2").mock(return_value=Response(200, json={"error": "not found"}))
-        non_list_res = await list_registries(environment_id=2, ctx=mock_ctx)
+        # Test non-list branch & positional env compat
+        respx.get("http://dockhand.test/api/registries").mock(return_value=Response(200, json={"error": "not found"}))
+        non_list_res = await list_registries(2, mock_ctx)  # type: ignore[arg-type]
         assert non_list_res == {"error": "not found"}
 
 
@@ -54,14 +54,13 @@ async def test_update_registry_strips_passwords(mock_client):
         "password": "ghp_super_secret_token",
     }
     with respx.mock:
-        route = respx.put("http://dockhand.test/api/registries/1?env=1").mock(
+        route = respx.put("http://dockhand.test/api/registries/1").mock(
             return_value=Response(200, json=mock_resp)
         )
         result = await update_registry(
-            registry_id=1,
+            1,
+            mock_ctx,
             name="GHCR",
-            ctx=mock_ctx,
-            environment_id=1,
             url="https://ghcr.io",
             username="octocat",
             password="ghp_super_secret_token",
@@ -73,6 +72,10 @@ async def test_update_registry_strips_passwords(mock_client):
         assert "password" not in result
         assert "Password" not in result
         assert "ghp_super_secret_token" not in str(result)
+
+        # Legacy positional (environment_id, registry_id, ctx) compatibility
+        legacy_result = await update_registry(1, 1, mock_ctx)  # type: ignore[arg-type]
+        assert legacy_result["Id"] == 1
 
 
 @pytest.mark.asyncio
@@ -88,28 +91,26 @@ async def test_get_create_delete_test_registry_strip_passwords(mock_client):
         "type": "gitlab",
     }
     with respx.mock:
-        get_route = respx.get("http://dockhand.test/api/registries/2?env=1").mock(
+        get_route = respx.get("http://dockhand.test/api/registries/2").mock(
             return_value=Response(200, json=mock_resp)
         )
-        create_route = respx.post("http://dockhand.test/api/registries?env=1").mock(
+        create_route = respx.post("http://dockhand.test/api/registries").mock(
             return_value=Response(200, json=mock_resp)
         )
         test_route = respx.post("http://dockhand.test/api/registries/test").mock(
             return_value=Response(200, json={"success": True})
         )
-        del_route = respx.delete("http://dockhand.test/api/registries/2?env=1").mock(
+        del_route = respx.delete("http://dockhand.test/api/registries/2").mock(
             return_value=Response(200, json={"deleted": True})
         )
 
-        fetched = await get_registry(environment_id=1, registry_id=2, ctx=mock_ctx)
+        fetched = await get_registry(1, 2, mock_ctx)  # type: ignore[arg-type]
         assert get_route.called
         assert fetched["Name"] == "GitLab"
         assert "glpat_secret_password" not in str(fetched)
 
         created = await create_registry(
-            environment_id=1,
             name="GitLab",
-            registry_type="gitlab",
             url="https://registry.gitlab.com",
             ctx=mock_ctx,
             username="gluser",
@@ -118,11 +119,11 @@ async def test_get_create_delete_test_registry_strip_passwords(mock_client):
         assert create_route.called
         assert "glpat_secret_password" not in str(created)
 
-        tested = await test_registry(environment_id=1, registry_id=2, ctx=mock_ctx)
+        tested = await test_registry(1, 2, mock_ctx)  # type: ignore[arg-type]
         assert test_route.called
         assert tested["success"] is True
 
-        deleted = await delete_registry(environment_id=1, registry_id=2, ctx=mock_ctx)
+        deleted = await delete_registry(1, 2, mock_ctx)  # type: ignore[arg-type]
         assert del_route.called
         assert deleted["deleted"] is True
 

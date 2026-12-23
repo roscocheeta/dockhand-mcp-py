@@ -297,6 +297,7 @@ async def test_remaining_misc_tools(mock_client):
         list_labels,
         set_preferences,
         list_config_sets,
+        get_auto_update,
         set_auto_update,
         get_theme_settings,
         update_theme_settings,
@@ -345,6 +346,10 @@ async def test_remaining_misc_tools(mock_client):
         assert (await set_preferences({"defaultEnv": 1}, mock_ctx))["saved"] is True
         assert (await list_config_sets(mock_ctx))[0]["name"] == "common"
         assert (await set_auto_update(1, "web", False, mock_ctx))["enabled"] is False
+        respx.get("http://dockhand.test/api/auto-update/web?env=1").mock(
+            return_value=Response(200, json={"enabled": True})
+        )
+        assert (await get_auto_update(1, "web", mock_ctx))["enabled"] is True  # type: ignore[arg-type]
         assert await get_theme_settings(mock_ctx) == {"lightTheme": "light", "darkTheme": "dark"}
         respx.get("http://dockhand.test/api/profile/preferences").mock(
             return_value=Response(200, text="plain-theme")

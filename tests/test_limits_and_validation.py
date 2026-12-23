@@ -178,12 +178,12 @@ class TestLimitsAndValidation:
             assert payload["name"] == "custom_c"
             assert payload["image"] == "postgres:16"
             assert payload["startAfterCreate"] is True
-            assert payload["Env"] == ["POSTGRES_DB=mydb"]
-            assert payload["Labels"] == {"service": "db"}
-            assert payload["HostConfig"]["PortBindings"] == {"5432/tcp": [{"HostPort": "5432"}]}
-            assert payload["HostConfig"]["Binds"] == ["/data:/var/lib/postgresql/data"]
-            assert payload["HostConfig"]["RestartPolicy"] == {"Name": "unless-stopped"}
-            assert payload["HostConfig"]["NetworkMode"] == "bridge"
+            assert payload["env"] == ["POSTGRES_DB=mydb"]
+            assert payload["labels"] == {"service": "db"}
+            assert payload["ports"] == {"5432/tcp": [{"HostPort": "5432"}]}
+            assert payload["volumeBinds"] == ["/data:/var/lib/postgresql/data"]
+            assert payload["restartPolicy"] == "unless-stopped"
+            assert payload["networkMode"] == "bridge"
             assert res["id"] == "new_c"
 
     @pytest.mark.asyncio
@@ -363,8 +363,21 @@ class TestLimitsAndValidation:
             route = respx.put("http://dockhand.test/api/users/5").mock(
                 return_value=Response(200, json={"id": 5, "updated": True})
             )
-            res = await update_user(5, mock_ctx, password="new_password_123", role="admin")
+            res = await update_user(
+                5,
+                mock_ctx,
+                password="new_password_123",
+                email="ops@example.com",
+                display_name="Ops",
+                is_admin=True,
+                is_active=True,
+                confirm_disable_auth=False,
+            )
             assert route.called
             payload = json.loads(route.calls.last.request.content)
             assert payload["password"] == "new_password_123"
-            assert payload["role"] == "admin"
+            assert payload["email"] == "ops@example.com"
+            assert payload["displayName"] == "Ops"
+            assert payload["isAdmin"] is True
+            assert payload["isActive"] is True
+            assert payload["confirmDisableAuth"] is False

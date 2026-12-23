@@ -58,10 +58,10 @@ async def test_users_and_tokens(mock_client):
         u = await get_user(user_id=1, ctx=mock_ctx)
         assert u["Id"] == 1
 
-        c = await create_user(username="alice", password="pw", ctx=mock_ctx)
+        c = await create_user(username="alice", password="pw", email="alice@example.com", display_name="Alice", ctx=mock_ctx)
         assert c["id"] == 2
 
-        up = await update_user(user_id=2, ctx=mock_ctx, role="admin")
+        up = await update_user(user_id=2, ctx=mock_ctx, is_admin=True)
         assert up["success"] is True
 
         dl = await delete_user(user_id=2, ctx=mock_ctx)

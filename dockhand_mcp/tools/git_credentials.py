@@ -11,31 +11,68 @@ async def list_git_credentials(ctx: Context = None) -> list | dict:
     creds = await client.get("/api/git/credentials")
     return redact_sensitive_dict(creds)
 
-async def create_git_credential(name: str, username: str, ctx: Context = None, password: str | None = None, private_key: str | None = None) -> dict:
-    """
-    Create a new Git credential.
-    ⚠️ SECURITY WARNING: Passing password or private_key exposes secrets in plain text within your chat history.
+async def create_git_credential(
+    name: str,
+    username: str = "",
+    ctx: Context = None,
+    password: str | None = None,
+    private_key: str | None = None,
+    ssh_passphrase: str | None = None,
+    auth_type: str | None = None,
+) -> dict:
+    """Create a new Git credential (none/password/ssh auth).
+
+    ⚠️ SECURITY WARNING: Passing password, private_key, or ssh_passphrase exposes secrets in plain text within your chat history.
     """
     client = ctx.request_context.lifespan_context["dockhand"]
-    body = {"name": name, "username": username}
+    effective_auth_type = auth_type
+    if effective_auth_type is None:
+        if private_key is not None:
+            effective_auth_type = "ssh"
+        elif password is not None:
+            effective_auth_type = "password"
+        else:
+            effective_auth_type = "none"
+    body: dict = {"name": name, "authType": effective_auth_type}
+    if username:
+        body["username"] = username
     if password is not None:
         body["password"] = password
     if private_key is not None:
-        body["privateKey"] = private_key
+        body["sshPrivateKey"] = private_key
+    if ssh_passphrase is not None:
+        body["sshPassphrase"] = ssh_passphrase
     data = await client.post("/api/git/credentials", json=body)
     return redact_sensitive_dict(data)
 
-async def update_git_credential(credential_id: int, ctx: Context = None, name: str | None = None, username: str | None = None, password: str | None = None, private_key: str | None = None) -> dict:
-    """
-    Update an existing Git credential.
-    ⚠️ SECURITY WARNING: Passing password or private_key exposes secrets in plain text within your chat history.
+async def update_git_credential(
+    credential_id: int,
+    ctx: Context = None,
+    name: str | None = None,
+    username: str | None = None,
+    password: str | None = None,
+    private_key: str | None = None,
+    ssh_passphrase: str | None = None,
+    auth_type: str | None = None,
+) -> dict:
+    """Update an existing Git credential.
+
+    ⚠️ SECURITY WARNING: Passing password, private_key, or ssh_passphrase exposes secrets in plain text within your chat history.
     """
     client = ctx.request_context.lifespan_context["dockhand"]
-    body = {}
-    if name is not None: body["name"] = name
-    if username is not None: body["username"] = username
-    if password is not None: body["password"] = password
-    if private_key is not None: body["privateKey"] = private_key
+    body: dict = {}
+    if name is not None:
+        body["name"] = name
+    if auth_type is not None:
+        body["authType"] = auth_type
+    if username is not None:
+        body["username"] = username
+    if password is not None:
+        body["password"] = password
+    if private_key is not None:
+        body["sshPrivateKey"] = private_key
+    if ssh_passphrase is not None:
+        body["sshPassphrase"] = ssh_passphrase
     data = await client.put(f"/api/git/credentials/{encode_path(str(credential_id))}", json=body)
     return redact_sensitive_dict(data)
 
