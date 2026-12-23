@@ -20,6 +20,7 @@ from typing import Any
 
 import uvicorn
 from starlette.applications import Starlette
+from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response, StreamingResponse
 from starlette.routing import Route
@@ -98,6 +99,7 @@ class FakeDockhandServer:
         self.env_requests = 0
         self.expire_next_cookie = False
         self.omit_cookie_on_next_login = False
+        self.recorded_requests: list[dict[str, Any]] = []
 
         self._tmp_dir: tempfile.TemporaryDirectory[str] | None = None
         self._server: uvicorn.Server | None = None
@@ -347,7 +349,7 @@ class FakeDockhandServer:
                 "backupCodes": ["bk-1", "bk-2"],
             })
 
-        return Starlette(
+        app = Starlette(
             routes=[
                 Route("/api/auth/login", login, methods=["POST"]),
                 Route("/api/health", health, methods=["GET"]),
@@ -379,6 +381,25 @@ class FakeDockhandServer:
                 Route("/api/changelog", changelog, methods=["GET"]),
             ]
         )
+
+        recorder = self.recorded_requests
+
+        class _RecordMiddleware(BaseHTTPMiddleware):
+            async def dispatch(self, request: Request, call_next: Any) -> Response:
+                body_bytes = await request.body()
+                recorder.append(
+                    {
+                        "method": request.method,
+                        "path": request.url.path,
+                        "query": str(request.url.query),
+                        "headers": dict(request.headers),
+                        "body": body_bytes.decode("utf-8", errors="replace"),
+                    }
+                )
+                return await call_next(request)
+
+        app.add_middleware(_RecordMiddleware)
+        return app
 
     def start(self) -> None:
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)

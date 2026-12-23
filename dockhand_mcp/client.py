@@ -160,6 +160,7 @@ class DockhandClient:
         verify_ssl: bool = True,
         api_token: str = "",
         read_only: bool = False,
+        timeout: float = 30.0,
     ):
         self._base_url = base_url.rstrip("/")
         self._read_only = read_only
@@ -168,7 +169,7 @@ class DockhandClient:
         self._client = httpx.AsyncClient(
             base_url=self._base_url,
             headers=default_headers,
-            timeout=httpx.Timeout(30.0, connect=10.0),
+            timeout=httpx.Timeout(timeout, connect=min(10.0, timeout)),
             follow_redirects=False,
             verify=verify_ssl,
         )
