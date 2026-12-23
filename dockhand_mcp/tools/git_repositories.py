@@ -72,10 +72,10 @@ async def test_git_repository(repository_id: int, ctx: Context = None) -> dict:
     client = ctx.request_context.lifespan_context["dockhand"]
     return await client.post(f"/api/git/repositories/{encode_path(str(repository_id))}/test")
 
-async def trigger_git_webhook(repository_id: int, ctx: Context = None) -> dict:
-    """Trigger a webhook for a Git repository."""
+async def deploy_git_repository(repository_id: int, ctx: Context = None) -> dict:
+    """⚠️ DESTRUCTIVE: Deploy a Git repository's compose file as a stack named after the repository."""
     client = ctx.request_context.lifespan_context["dockhand"]
-    return await client.post(f"/api/git/repositories/{encode_path(str(repository_id))}/webhook")
+    return await client.post(f"/api/git/repositories/{encode_path(str(repository_id))}/deploy")
 
 def register_git_repository_tools(mcp: FastMCP) -> None:
     mcp.add_tool(list_git_repositories)
@@ -84,4 +84,4 @@ def register_git_repository_tools(mcp: FastMCP) -> None:
     mcp.add_tool(delete_git_repository)
     mcp.add_tool(sync_git_repository)
     mcp.add_tool(test_git_repository)
-    mcp.add_tool(trigger_git_webhook)
+    mcp.add_tool(deploy_git_repository)

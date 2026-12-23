@@ -36,7 +36,7 @@ async def test_git_repository_crud_sync_test_webhook(mock_client):
         delete_git_repository,
         sync_git_repository,
         test_git_repository,
-        trigger_git_webhook,
+        deploy_git_repository,
     )
     mock_ctx = MockContext(mock_client)
     with respx.mock:
@@ -55,8 +55,8 @@ async def test_git_repository_crud_sync_test_webhook(mock_client):
         test_route = respx.post("http://dockhand.test/api/git/repositories/2/test").mock(
             return_value=Response(200, json={"reachable": True})
         )
-        wh_route = respx.post("http://dockhand.test/api/git/repositories/2/webhook").mock(
-            return_value=Response(200, json={"triggered": True})
+        deploy_route = respx.post("http://dockhand.test/api/git/repositories/2/deploy").mock(
+            return_value=Response(200, json={"success": True})
         )
 
         created = await create_git_repository(
@@ -89,9 +89,9 @@ async def test_git_repository_crud_sync_test_webhook(mock_client):
         assert test_route.called
         assert tested["reachable"] is True
 
-        wh = await trigger_git_webhook(repository_id=2, ctx=mock_ctx)
-        assert wh_route.called
-        assert wh["triggered"] is True
+        dep = await deploy_git_repository(repository_id=2, ctx=mock_ctx)
+        assert deploy_route.called
+        assert dep["success"] is True
 
         deleted = await delete_git_repository(repository_id=2, ctx=mock_ctx)
         assert del_route.called

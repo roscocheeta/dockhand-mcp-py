@@ -19,10 +19,10 @@ def mock_ctx(mock_client):
 async def test_list_oidc_providers(mock_client, mock_ctx):
     from dockhand_mcp.tools.auth_providers import list_oidc_providers, list_ldap_providers
     with respx.mock:
-        route = respx.get("http://dockhand.test/api/auth/oidc/providers").mock(
+        route = respx.get("http://dockhand.test/api/auth/oidc").mock(
             return_value=Response(200, json=[{"id": 1, "name": "Google", "clientSecret": "mock_oidc_client_secret"}])
         )
-        ldap_route = respx.get("http://dockhand.test/api/auth/ldap/providers").mock(
+        ldap_route = respx.get("http://dockhand.test/api/auth/ldap").mock(
             return_value=Response(200, json=[{"id": 2, "name": "Corp LDAP", "bindPassword": "mock_ldap_bind_password"}])
         )
         result = await list_oidc_providers(mock_ctx)
@@ -38,10 +38,10 @@ async def test_list_oidc_providers(mock_client, mock_ctx):
 async def test_test_oidc_and_ldap_providers(mock_client, mock_ctx):
     from dockhand_mcp.tools.auth_providers import test_oidc_provider, test_ldap_provider
     with respx.mock:
-        oidc_test = respx.post("http://dockhand.test/api/auth/oidc/providers/1/test").mock(
+        oidc_test = respx.post("http://dockhand.test/api/auth/oidc/1/test").mock(
             return_value=Response(200, json={"valid": True})
         )
-        ldap_test = respx.post("http://dockhand.test/api/auth/ldap/providers/2/test").mock(
+        ldap_test = respx.post("http://dockhand.test/api/auth/ldap/2/test").mock(
             return_value=Response(200, json={"valid": True})
         )
 

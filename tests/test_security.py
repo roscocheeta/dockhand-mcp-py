@@ -99,8 +99,8 @@ async def test_vulnerability_counts_and_scans(mock_client, mock_ctx):
         respx.get("http://dockhand.test/api/jobs/123").mock(
             return_value=Response(200, json={"id": "123", "status": "done", "lines": [], "result": {"scanned": 3, "total": 3}})
         )
-        list_scans_route = respx.get("http://dockhand.test/api/images/img1/scans?env=1").mock(
-            return_value=Response(200, json=[{"image": "nginx:latest", "status": "completed"}])
+        list_scans_route = respx.get("http://dockhand.test/api/images/scan?image=img1&env=1").mock(
+            return_value=Response(200, json={"found": True, "result": {"image": "nginx:latest", "status": "completed"}})
         )
 
         cnt = await get_vulnerability_count(1, mock_ctx)
@@ -122,7 +122,14 @@ async def test_vulnerability_counts_and_scans(mock_client, mock_ctx):
 
         scans = await list_image_scans(1, "img1", mock_ctx)
         assert list_scans_route.called
-        assert scans[0]["image"] == "nginx:latest"
+        assert scans["found"] is True
+        assert scans["result"]["image"] == "nginx:latest"
+
+        scanner_route = respx.get("http://dockhand.test/api/images/scan?image=img1&env=1&scanner=trivy").mock(
+            return_value=Response(200, json={"found": True, "result": {}})
+        )
+        assert (await list_image_scans("img1", mock_ctx, environment_id=1, scanner="trivy"))["found"] is True
+        assert scanner_route.called
 
 
 @pytest.mark.asyncio

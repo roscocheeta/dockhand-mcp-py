@@ -105,12 +105,12 @@ async def delete_registry(environment_id: int, registry_id: int, ctx: Context = 
         params={"env": environment_id}
     )
 
-async def test_registry(environment_id: int, registry_id: int, ctx: Context = None) -> dict:
+async def test_registry(environment_id: int | None = None, registry_id: int = 0, ctx: Context = None) -> dict:
     """Test connection/authentication to a Docker registry."""
     client = ctx.request_context.lifespan_context["dockhand"]
     return await client.post(
-        f"/api/registries/{encode_path(str(registry_id))}/test", 
-        params={"env": environment_id}
+        "/api/registries/test",
+        json={"registryId": registry_id},
     )
 
 async def get_registry(environment_id: int, registry_id: int, ctx: Context = None) -> dict:

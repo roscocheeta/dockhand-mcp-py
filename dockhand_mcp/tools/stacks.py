@@ -397,40 +397,39 @@ async def remove_stack_env_vars(
     ctx: Context = None,
     environment_id: int | None = None,
 ) -> dict:
-    """Selectively remove environment variables from a stack's .env or DB."""
+    """⚠️ DESTRUCTIVE: Remove environment variables from a stack by reading, filtering, and saving via PUT.
+
+    Masked secret values ('***') on remaining variables are preserved by Dockhand.
+    Note: for internal (non-Git) stacks, non-secret variables stored only in the raw .env file
+    should be updated via update_stack_env_raw.
+    """
     if isinstance(name, int):
         environment_id, name, keys, ctx = name, str(keys), ctx, environment_id
     client = ctx.request_context.lifespan_context["dockhand"]
-    return await client.delete(
-        f"/api/stacks/{encode_path(name)}/env",
-        json={"keys": keys},
-        params={"env": await client.resolve_environment_id(environment_id)}
-    )
-
-async def check_stack_env_collisions(
-    name: str,
-    ctx: Context = None,
-    environment_id: int | None = None,
-) -> dict:
-    """Check for environment variable collisions."""
-    name, ctx, environment_id = _normalize_stack_args(name, ctx, environment_id)
-    client = ctx.request_context.lifespan_context["dockhand"]
-    return await client.get(
-        f"/api/stacks/{encode_path(name)}/env/collisions",
-        params={"env": await client.resolve_environment_id(environment_id)}
-    )
+    env_id = await client.resolve_environment_id(environment_id)
+    path = f"/api/stacks/{encode_path(name)}/env"
+    existing = await client.get(path, params={"env": env_id})
+    variables = existing.get("variables", []) if isinstance(existing, dict) else []
+    remove_set = set(keys)
+    filtered = [
+        var
+        for var in variables
+        if isinstance(var, dict) and var.get("key") not in remove_set
+    ]
+    res = await client.put(path, json={"variables": filtered}, params={"env": env_id})
+    return redact_sensitive_dict(res)
 
 async def validate_stack_env(
     name: str,
     ctx: Context = None,
     environment_id: int | None = None,
 ) -> dict:
-    """Validate a stack's environment configuration."""
+    """Validate a stack's environment configuration via POST /api/stacks/{name}/env/validate."""
     name, ctx, environment_id = _normalize_stack_args(name, ctx, environment_id)
     client = ctx.request_context.lifespan_context["dockhand"]
-    return await client.get(
+    return await client.post(
         f"/api/stacks/{encode_path(name)}/env/validate",
-        params={"env": await client.resolve_environment_id(environment_id)}
+        params={"env": await client.resolve_environment_id(environment_id)},
     )
 
 async def get_stack_delete_preview(
@@ -448,15 +447,18 @@ async def get_stack_delete_preview(
 
 async def adopt_stack(
     name: str,
+    compose_path: str,
     ctx: Context = None,
     environment_id: int | None = None,
 ) -> dict:
-    """Adopt an existing unmanaged stack into Dockhand."""
-    name, ctx, environment_id = _normalize_stack_args(name, ctx, environment_id)
+    """Adopt an existing unmanaged compose stack into Dockhand."""
+    if isinstance(name, int):
+        environment_id, name, compose_path, ctx = name, str(compose_path), str(ctx), environment_id
     client = ctx.request_context.lifespan_context["dockhand"]
+    env_id = await client.resolve_environment_id(environment_id)
     return await client.post(
-        f"/api/stacks/{encode_path(name)}/adopt",
-        params={"env": await client.resolve_environment_id(environment_id)}
+        "/api/stacks/adopt",
+        json={"stacks": [{"name": name, "composePath": compose_path}], "environmentId": env_id},
     )
 
 async def relocate_stack(
@@ -700,7 +702,6 @@ def register_stack_tools(mcp: FastMCP) -> None:
     mcp.add_tool(update_stack_env)
     mcp.add_tool(update_stack_env_raw)
     mcp.add_tool(remove_stack_env_vars)
-    mcp.add_tool(check_stack_env_collisions)
     mcp.add_tool(validate_stack_env)
     mcp.add_tool(validate_stack_compose)
     mcp.add_tool(scan_stacks)
