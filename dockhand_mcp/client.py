@@ -10,15 +10,16 @@ Handles:
 """
 
 import asyncio
+import json
 import logging
 import os
-import sys
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 import httpx
 
-from .utils import redact_env_text, redact_url_credentials
+from .utils import encode_path, redact_env_text, redact_url_credentials
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +30,10 @@ class DockhandAuthError(Exception):
 
 class DockhandAPIError(Exception):
     """Raised when a Dockhand API call returns a non-2xx status."""
+
+    JOB_POLL_DEADLINE_SECONDS = 300.0
+    JOB_POLL_INITIAL_INTERVAL = 0.25
+    JOB_POLL_MAX_INTERVAL = 2.0
 
     def __init__(self, status_code: int, detail: str, method: str = "", path: str = ""):
         self.status_code = status_code
@@ -49,6 +54,10 @@ class DockhandAuth:
     """
 
     SESSION_TIMEOUT = timedelta(hours=23)
+
+    JOB_POLL_DEADLINE_SECONDS = 300.0
+    JOB_POLL_INITIAL_INTERVAL = 0.25
+    JOB_POLL_MAX_INTERVAL = 2.0
 
     def __init__(self, base_url: str, username: str = "", password: str = "", api_token: str = ""):
         self._base_url = base_url.rstrip("/")
@@ -131,9 +140,11 @@ class DockhandAuth:
         # httpx automatically stores Set-Cookie headers in client.cookies.
         # Verify that at least one cookie was set.
         if not client.cookies:
+            raw_body = resp.text[:200]
+            safe_body = redact_env_text(raw_body) or raw_body
             raise DockhandAuthError(
                 "Dockhand login succeeded but no session cookies were returned. "
-                f"Response: {resp.text[:200]}"
+                f"Response: {safe_body}"
             )
 
         self._session_expires_at = datetime.now(timezone.utc) + self.SESSION_TIMEOUT
@@ -151,6 +162,10 @@ class DockhandClient:
     - Generic get/post/put/delete returning parsed JSON
     - Proper async lifecycle (close / context manager)
     """
+
+    JOB_POLL_DEADLINE_SECONDS = 300.0
+    JOB_POLL_INITIAL_INTERVAL = 0.25
+    JOB_POLL_MAX_INTERVAL = 2.0
 
     def __init__(
         self,
@@ -395,6 +410,20 @@ class DockhandClient:
                                     truncated = True
                                     break
                         headers = {k.lower(): v for k, v in resp.headers.items()}
+                        if (
+                            on_chunk is None
+                            and not truncated
+                            and "application/json" in headers.get("content-type", "").lower()
+                        ):
+                            try:
+                                parsed_dl = json.loads(bytes(buf).decode("utf-8", errors="replace"))
+                            except (ValueError, TypeError):
+                                parsed_dl = None
+                            job_id = self._extract_job_id(parsed_dl)
+                            if job_id is not None:
+                                job_res = await self._poll_job(job_id, "GET", path, is_read=True)
+                                encoded = json.dumps(job_res).encode("utf-8")
+                                return encoded[:max_bytes], len(encoded) > max_bytes, headers
                         return bytes(buf[:max_bytes]), truncated, headers
             except httpx.RequestError as exc:
                 raise DockhandAPIError(
@@ -464,7 +493,147 @@ class DockhandClient:
             detail = redact_env_text(raw_detail) or raw_detail
             raise DockhandAPIError(resp.status_code, detail, method, path)
 
-        return self._parse_sse_response(resp)
+        env_error = resp.headers.get("x-dockhand-env-error", "").strip()
+        if env_error:
+            raise DockhandAPIError(503, f"Environment error: {env_error}", method, path)
+
+        parsed = self._parse_sse_response(resp, method=method, path=path)
+        job_id = self._extract_job_id(parsed)
+        if job_id is not None:
+            return await self._poll_job(job_id, method, path, is_read=False)
+        return parsed
+
+    @staticmethod
+    def _parse_json_or_raise(resp: httpx.Response, method: str, path: str) -> Any:
+        try:
+            return resp.json()
+        except (json.JSONDecodeError, ValueError) as exc:
+            raw_snippet = resp.text[:200] if resp.text else ""
+            safe_snippet = redact_env_text(raw_snippet) or raw_snippet
+            raise DockhandAPIError(
+                resp.status_code,
+                f"Malformed JSON response: {safe_snippet}",
+                method,
+                path,
+            ) from exc
+
+    @staticmethod
+    def _extract_job_id(data: Any) -> Optional[str]:
+        if (
+            isinstance(data, dict)
+            and set(data.keys()) == {"jobId"}
+            and isinstance(data["jobId"], str)
+            and data["jobId"].strip()
+        ):
+            return data["jobId"].strip()
+        return None
+
+    @staticmethod
+    def _normalize_job_outcome(
+        job: dict[str, Any],
+        method: str,
+        path: str,
+        *,
+        is_read: bool,
+    ) -> Any:
+        status = str(job.get("status", "")).lower()
+        result = job.get("result")
+        lines = job.get("lines") if isinstance(job.get("lines"), list) else []
+
+        if is_read:
+            if status in ("error", "failed"):
+                err_msg = (
+                    result.get("error")
+                    if isinstance(result, dict) and result.get("error")
+                    else job.get("error") or "Background job failed"
+                )
+                safe_err = redact_env_text(str(err_msg)) or str(err_msg)
+                raise DockhandAPIError(500, safe_err, method, path)
+            if isinstance(result, dict) and set(result.keys()) == {"error"} and result["error"]:
+                safe_err = redact_env_text(str(result["error"])) or str(result["error"])
+                raise DockhandAPIError(500, safe_err, method, path)
+            return result
+
+        had_failure = status in ("error", "failed")
+        output_parts: list[str] = []
+        if job.get("error"):
+            had_failure = True
+            output_parts.append(str(job["error"]))
+
+        for entry in lines:
+            if not isinstance(entry, dict):
+                continue
+            ev = str(entry.get("event", "")).lower()
+            data = entry.get("data")
+            if ev == "error":
+                had_failure = True
+            if isinstance(data, dict):
+                for key in ("output", "line", "message"):
+                    if data.get(key) is not None:
+                        output_parts.append(str(data[key]))
+                if data.get("error"):
+                    output_parts.append(str(data["error"]))
+                    had_failure = True
+                if "success" in data and not bool(data["success"]):
+                    had_failure = True
+                if str(data.get("type", "")).lower() == "error" or str(data.get("status", "")).lower() == "error":
+                    had_failure = True
+                if data.get("cancelled") is True:
+                    had_failure = True
+                summary = data.get("summary")
+                if isinstance(summary, dict) and summary.get("failed"):
+                    had_failure = True
+
+        if isinstance(result, dict):
+            if "success" in result and not bool(result["success"]):
+                had_failure = True
+            if result.get("error"):
+                had_failure = True
+            if str(result.get("status", "")).lower() == "error" or str(result.get("type", "")).lower() == "error":
+                had_failure = True
+            if result.get("cancelled") is True:
+                had_failure = True
+            summary = result.get("summary")
+            if isinstance(summary, dict) and summary.get("failed"):
+                had_failure = True
+            out = dict(result)
+            out["success"] = not had_failure
+            if output_parts and "output" not in out:
+                out["output"] = "\n".join(output_parts)
+            return out
+
+        return {
+            "success": not had_failure,
+            "result": result,
+            "output": "\n".join(output_parts),
+        }
+
+    async def _poll_job(
+        self,
+        job_id: str,
+        method: str,
+        path: str,
+        *,
+        is_read: bool,
+    ) -> Any:
+        job_path = f"/api/jobs/{encode_path(job_id)}"
+        deadline = time.monotonic() + self.JOB_POLL_DEADLINE_SECONDS
+        interval = self.JOB_POLL_INITIAL_INTERVAL
+
+        while True:
+            resp = await self._request_raw("GET", job_path)
+            job = self._parse_json_or_raise(resp, "GET", job_path)
+            if not isinstance(job, dict):
+                raise DockhandAPIError(502, "Unexpected non-object job payload", "GET", job_path)
+            status = str(job.get("status", "")).lower()
+            if status in ("done", "completed", "complete", "error", "failed"):
+                return self._normalize_job_outcome(job, method, path, is_read=is_read)
+
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return {"success": False, "pending": True, "jobId": job_id}
+            await asyncio.sleep(min(interval, remaining))
+            interval = min(interval * 2.0, self.JOB_POLL_MAX_INTERVAL)
 
     @staticmethod
     def _raise_for_redirect(resp: httpx.Response, method: str, path: str) -> None:
@@ -489,14 +658,16 @@ class DockhandClient:
             )
 
     @staticmethod
-    def _parse_sse_response(resp: httpx.Response) -> dict[str, Any]:
+    def _parse_sse_response(
+        resp: httpx.Response,
+        method: str = "",
+        path: str = "",
+    ) -> dict[str, Any]:
         content_type = resp.headers.get("content-type", "").lower()
         if "application/json" in content_type:
-            return resp.json()
+            return DockhandClient._parse_json_or_raise(resp, method, path)
         if "text/html" in content_type:
             return {"success": False, "output": resp.text[:500]}
-
-        import json as json_lib
 
         text = resp.text
         lines = text.splitlines()
@@ -519,8 +690,8 @@ class DockhandClient:
         def _process_payload(payload: str, event_name: str) -> None:
             nonlocal saw_terminal, had_failure
             try:
-                data = json_lib.loads(payload)
-            except json_lib.JSONDecodeError:
+                data = json.loads(payload)
+            except json.JSONDecodeError:
                 combined_output.append(payload)
                 return
 
@@ -595,7 +766,7 @@ class DockhandClient:
         resp = await self._request_raw("GET", "/api/health")
         content_type = resp.headers.get("content-type", "")
         if "application/json" in content_type:
-            return resp.json()
+            return self._parse_json_or_raise(resp, "GET", "/api/health")
         return {"status": resp.text.strip() or "ok", "statusCode": resp.status_code}
 
     # ── Internal request plumbing ────────────────────────────────────────
@@ -611,10 +782,19 @@ class DockhandClient:
     ) -> Any:
         """
         Make an authenticated request, parse JSON, and handle errors.
-        Retries once on 401 after re-login.
+        Retries once on 401 after re-login, and transparently polls background jobs.
         """
         resp = await self._request_raw(method, path, json_body=json_body, params=params, data=data, files=files)
-        return self._parse_response(resp)
+        parsed = self._parse_response(resp, method=method, path=path)
+        job_id = self._extract_job_id(parsed)
+        if job_id is not None:
+            return await self._poll_job(
+                job_id,
+                method,
+                path,
+                is_read=(method.upper() in ("GET", "HEAD", "OPTIONS")),
+            )
+        return parsed
 
     async def _request_raw(
         self,
@@ -692,11 +872,11 @@ class DockhandClient:
         return resp
 
     @staticmethod
-    def _parse_response(resp: httpx.Response) -> Any:
+    def _parse_response(resp: httpx.Response, method: str = "", path: str = "") -> Any:
         """Parse response body as JSON, falling back to plain text."""
         content_type = resp.headers.get("content-type", "")
         if "application/json" in content_type:
-            return resp.json()
+            return DockhandClient._parse_json_or_raise(resp, method, path)
         text = resp.text.strip()
         if text:
             return text

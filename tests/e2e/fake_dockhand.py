@@ -336,6 +336,17 @@ class FakeDockhandServer:
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
             return JSONResponse({"updateAvailable": False, "currentVersion": "1.0.62"})
 
+        async def get_job_status(request: Request) -> Response:
+            if not self._is_authorized(request):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            jid = request.path_params["jid"]
+            return JSONResponse({
+                "id": jid,
+                "status": "done",
+                "lines": [{"event": "result", "data": {"success": True}}],
+                "result": {"success": True, "reclaimed": 1024},
+            })
+
         async def user_mfa(request: Request) -> Response:
             if not self._is_authorized(request):
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
@@ -377,6 +388,7 @@ class FakeDockhandServer:
                 Route("/api/system/disk", system_disk, methods=["GET"]),
                 Route("/api/self-update/check", self_update_check, methods=["GET"]),
                 Route("/api/users/{id:int}/mfa", user_mfa, methods=["POST"]),
+                Route("/api/jobs/{jid}", get_job_status, methods=["GET"]),
                 Route("/api/redirect-test", redirect_endpoint, methods=["GET"]),
                 Route("/api/changelog", changelog, methods=["GET"]),
             ]

@@ -4,7 +4,7 @@ System, meta, and health tools.
 
 from mcp.server.fastmcp import FastMCP, Context
 from pydantic import StrictInt
-from dockhand_mcp.utils import parse_memory_bytes, redact_env_text, truncate_utf8_bytes, validate_positive_int
+from dockhand_mcp.utils import encode_path, parse_memory_bytes, redact_env_text, redact_sensitive_dict, truncate_utf8_bytes, validate_positive_int
 
 _MAX_SELF_UPDATE_LOG_BYTES = 65_536
 _MAX_CHANGELOG_LINES = 500
@@ -183,10 +183,20 @@ async def dismiss_exposure_warning(ctx: Context = None) -> dict:
     return await client.post("/api/exposure-status")
 
 
+async def get_job(job_id: str, ctx: Context = None) -> dict:
+    """Poll the status, accumulated output lines, and result of a Dockhand background job by job ID."""
+    if not isinstance(job_id, str) or not job_id.strip():
+        raise ValueError("'job_id' must be a non-empty string.")
+    client = ctx.request_context.lifespan_context["dockhand"]
+    data = await client.get(f"/api/jobs/{encode_path(job_id.strip())}")
+    return redact_sensitive_dict(data)
+
+
 def register_system_tools(mcp: FastMCP) -> None:
     mcp.add_tool(get_server_info)
     mcp.add_tool(get_host_info)
     mcp.add_tool(health_check)
+    mcp.add_tool(get_job)
     mcp.add_tool(get_changelog)
     mcp.add_tool(get_system_disk_usage)
     mcp.add_tool(get_dependencies)
