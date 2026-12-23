@@ -64,6 +64,7 @@ EXPECTED_READ_ONLY = frozenset({
     "get_hawser_status",
     "get_host_info",
     "get_image_history",
+    "get_job",
     "get_language_preference",
     "get_minimum_release_age",
     "get_network",
@@ -331,7 +332,7 @@ def test_exhaustive_tool_annotations_cover_all_298_tools():
     register_all_tools(mcp, read_only=False)
     tools = mcp._tool_manager._tools
 
-    assert len(tools) == 298
+    assert len(tools) == 299
     assert EXPECTED_READ_ONLY.isdisjoint(EXPECTED_MUTATING_NON_DESTRUCTIVE)
     assert EXPECTED_READ_ONLY.isdisjoint(EXPECTED_DESTRUCTIVE)
     assert EXPECTED_MUTATING_NON_DESTRUCTIVE.isdisjoint(EXPECTED_DESTRUCTIVE)

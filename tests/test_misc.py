@@ -581,6 +581,12 @@ async def test_execute_batch_operation_string_normalization(mock_client):
         route = respx.post("http://dockhand.test/api/batch?env=1").mock(
             return_value=Response(200, json={"jobId": "job-123"})
         )
+        respx.get("http://dockhand.test/api/jobs/job-123").mock(
+            return_value=Response(
+                200,
+                json={"id": "job-123", "status": "done", "lines": [], "result": {"type": "complete", "summary": {"total": 2, "success": 2, "failed": 0}}},
+            )
+        )
 
         # 1. Containers with string IDs/names
         await execute_batch_operation(
