@@ -6,8 +6,8 @@ Security updates are applied to the latest minor release on the `master` branch:
 
 | Version | Supported          |
 | :------ | :----------------- |
-| 0.7.x   | :white_check_mark: |
-| < 0.7   | :x:                |
+| 0.12.x  | :white_check_mark: |
+| < 0.12  | :x:                |
 
 ## Reporting a Vulnerability
 

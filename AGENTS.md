@@ -70,6 +70,8 @@ Before submitting any Pull Request or committing changes, run the following veri
 | Step | Command | Standard |
 | :--- | :--- | :--- |
 | **Test Suite & Coverage** | `uv run --no-sync pytest --cov=dockhand_mcp --cov-report=term-missing` | 100% pass rate; maintain **100% line coverage** (0 missed statements) and **>= 98% combined line+branch coverage** (`branch = true`, `fail_under = 98` in `pyproject.toml`). |
+| **Lint & Type-Check** | `uv tool run ruff check dockhand_mcp && uv tool run mypy dockhand_mcp` | Zero Ruff (`F, E9, B, I, UP`) and mypy errors. |
+| **Upstream Contract Suite** | `uv run --no-sync pytest tests/test_upstream_contract.py` | 100% of registered tools validated against `tests/fixtures/dockhand/upstream_manifest.json` with zero dead parameters. |
 | **Dependency Security Audit** | `uv export --locked --no-dev --no-hashes --no-emit-project -o req.txt && uv tool run pip-audit -r req.txt` | Zero known vulnerabilities (moderate+ severity). |
 | **Static Application Security (SAST)** | `uv tool run bandit -r dockhand_mcp -ll` | Zero medium or high severity security findings. |
 | **Build & Packaging Verification** | `uv build` | Successfully builds `.tar.gz` sdist and `.whl` wheel without hatchling errors. |
@@ -96,7 +98,7 @@ All code, tool implementations, and refactors must uphold these non-negotiable i
 
 ### 3. Response Sanitization & Token Economy
 - Large API responses (such as `inspect_container` or compose files) can consume 20,000+ LLM tokens and leak sensitive configuration.
-- **Redaction**: All container environment variables, stack `.env` contents, secret provider fields, and host credentials (`hawserToken`, `tlsKey`) must pass through `redact_env_text()`, `clean_env_list()`, or `redact_sensitive_dict()`.
+- **Redaction**: All container environment variables, stack `.env` contents, secret provider fields, and host credentials (`hawserToken`, `tlsKey`) must pass through `redact_env_text()`, `redact_env_secrets()`, or `redact_sensitive_dict()`.
 - **Compact Modes**: Tools such as `get_container(compact=True)` and `inspect_container(compact=True)` must drop bulky engine internals (graph drivers, image layer lists, bridge options) while preserving essential runtime health, state, ports, mounts, networks, and restart policy.
 - **Truncation**: IDs must be truncated to 12 characters (`truncate_id()`) and null values removed (`strip_nulls()`).
 
@@ -125,7 +127,7 @@ All code, tool implementations, and refactors must uphold these non-negotiable i
 
 - **Mandatory Line & Branch Coverage**: Every code change, bug fix, refactor, or enhancement **must** include new or revised unit/contract tests in `tests/` so that `dockhand_mcp` stays at **100% line coverage (0 missed statements)** and **>= 98% combined line+branch coverage** (`branch = true`, `fail_under = 98` in `pyproject.toml`). Do not suppress coverage with `# pragma: no cover` on reachable runtime logic (only `if __name__ == "__main__":` is excluded via `pyproject.toml`).
 - **Real-Process Stdio E2E Tests (`tests/e2e/`)**: `tests/e2e/test_stdio_e2e.py` spawns `python -m dockhand_mcp.server` over real stdio against the loopback ASGI `FakeDockhandServer` (`tests/e2e/fake_dockhand.py`) with golden fixtures in `tests/fixtures/dockhand/`. It verifies JSON-RPC framing, UTF-8 handling, cookie rotation, Bearer token auth, `DOCKHAND_READ_ONLY`, `DOCKHAND_VERIFY_SSL` over self-signed TLS, `DOCKHAND_BASE_URL`/`DOCKHAND_TIMEOUT`, and non-zero startup failure with empty stdout. Run directly with `uv run --no-sync pytest tests/e2e/`.
-- **Opt-In Live Smoke Tests (`tests/test_live_smoke.py`)**: Skipped by default unless `DOCKHAND_LIVE_URL` is set. Strictly **read-only**—never send mutating requests against a real Dockhand instance. Run with `DOCKHAND_LIVE_URL=... DOCKHAND_LIVE_API_TOKEN=... uv run --no-sync pytest tests/test_live_smoke.py`.
+- **Opt-In Live Smoke Tests (`tests/test_live_smoke.py`)**: Skipped by default unless `DOCKHAND_LIVE_URL` is set. Strictly **read-only**—never send mutating requests against a real Dockhand instance. Run with `DOCKHAND_LIVE_URL=... DOCKHAND_LIVE_TOKEN=... uv run --no-sync pytest -m live tests/test_live_smoke.py`.
 - **Mutation Testing**: On Windows, POSIX `fork()`-based tools like `mutmut` are unsupported; use subprocess-based AST mutation checks against `dockhand_mcp/client.py`, `dockhand_mcp/utils.py`, and `dockhand_mcp/tools/` (and keep `tests/test_mutation_hardening.py` updated whenever adding tools or request/redaction paths).
 - **Upstream Mocking**: Never rely on a live Dockhand instance during automated testing. All HTTP interactions must be mocked using `respx.mock` and `httpx.Response`.
 - **SSE Stream Testing**: Server-Sent Events endpoints (`/deploy-stream`, `/check-updates`) must be tested with `Content-Type: text/event-stream` and valid `data: {...}\n\n` payloads to verify `post_sse` and `_parse_sse_response`.
