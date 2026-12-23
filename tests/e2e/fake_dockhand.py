@@ -318,7 +318,11 @@ class FakeDockhandServer:
         async def schedule_execution_get(request: Request) -> Response:
             if not self._is_authorized(request):
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
-            return JSONResponse({"id": 7, "status": "failed", "logs": "API_TOKEN=leaked_exec_tok\n" + ("Y" * 500)})
+            return JSONResponse({
+                "id": 7,
+                "status": "failed",
+                "logs": "2026-12-23T00:00:00Z ERROR auth failed API_TOKEN=leaked_exec_tok\n" + ("Y" * 500),
+            })
 
         async def system_disk(request: Request) -> Response:
             if not self._is_authorized(request):
