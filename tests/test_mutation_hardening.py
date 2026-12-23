@@ -259,7 +259,6 @@ EXPECTED_DESTRUCTIVE = frozenset({
     "delete_schedule",
     "delete_schedule_execution",
     "delete_secret_provider",
-    "delete_snapshots",
     "delete_stack",
     "delete_tag",
     "delete_token",
@@ -330,7 +329,7 @@ def test_exhaustive_tool_annotations_cover_all_298_tools():
     register_all_tools(mcp, read_only=False)
     tools = mcp._tool_manager._tools
 
-    assert len(tools) == 297
+    assert len(tools) == 296
     assert EXPECTED_READ_ONLY.isdisjoint(EXPECTED_MUTATING_NON_DESTRUCTIVE)
     assert EXPECTED_READ_ONLY.isdisjoint(EXPECTED_DESTRUCTIVE)
     assert EXPECTED_MUTATING_NON_DESTRUCTIVE.isdisjoint(EXPECTED_DESTRUCTIVE)

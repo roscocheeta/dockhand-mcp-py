@@ -3,12 +3,14 @@ Volume management tools.
 """
 
 from typing import Any
-from mcp.server.fastmcp import FastMCP, Context
+
+from mcp.server.fastmcp import Context, FastMCP
 from pydantic import StrictInt
+
 from dockhand_mcp.utils import (
     encode_path,
     extract_streamed_text,
-    is_sensitive_file_path,
+    get_client,
     paginate_items,
     redact_file_content,
     redact_sensitive_dict,
@@ -34,7 +36,7 @@ def _compact_volume(v: dict) -> dict:
 
 async def list_volumes(
     environment_id: int | None = None,
-    ctx: Context = None,
+    ctx: Context | None = None,
     search: str | None = None,
     limit: int | None = None,
     offset: int = 0,
@@ -48,7 +50,7 @@ async def list_volumes(
         limit: Optional maximum number of items to return (returns pagination envelope when set).
         offset: Zero-based starting offset for pagination (default 0).
     """
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     volumes = await client.get("/api/volumes", params={"env": await client.resolve_environment_id(environment_id)})
     if isinstance(volumes, dict) and "Volumes" in volumes:
         vol_list = volumes["Volumes"]
@@ -74,32 +76,32 @@ async def list_volumes(
         return paginate_items(items, limit=limit, offset=offset)
     return volumes
 
-async def inspect_volume(volume_name: str, ctx: Context = None, environment_id: int | None = None) -> dict:
+async def inspect_volume(volume_name: str, ctx: Context | None = None, environment_id: int | None = None) -> dict:
     """Inspect a specific Docker volume."""
     if isinstance(volume_name, int) and not isinstance(volume_name, bool):
         environment_id, volume_name, ctx = volume_name, str(ctx), environment_id
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.get(
         f"/api/volumes/{encode_path(volume_name)}", 
         params={"env": await client.resolve_environment_id(environment_id)}
     )
     return redact_sensitive_dict(strip_nulls(data))
 
-async def delete_volume(volume_name: str, ctx: Context = None, environment_id: int | None = None) -> dict:
+async def delete_volume(volume_name: str, ctx: Context | None = None, environment_id: int | None = None) -> dict:
     """⚠️ DESTRUCTIVE: Delete a Docker volume. All data stored in this volume will be permanently lost."""
     if isinstance(volume_name, int) and not isinstance(volume_name, bool):
         environment_id, volume_name, ctx = volume_name, str(ctx), environment_id
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.delete(
         f"/api/volumes/{encode_path(volume_name)}", 
         params={"env": await client.resolve_environment_id(environment_id)}
     )
 
-async def get_volume(volume_name: str, ctx: Context = None, environment_id: int | None = None) -> dict:
+async def get_volume(volume_name: str, ctx: Context | None = None, environment_id: int | None = None) -> dict:
     """Get details for a specific Docker volume."""
     if isinstance(volume_name, int) and not isinstance(volume_name, bool):
         environment_id, volume_name, ctx = volume_name, str(ctx), environment_id
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.get(
         f"/api/volumes/{encode_path(volume_name)}", 
         params={"env": await client.resolve_environment_id(environment_id)}
@@ -108,7 +110,7 @@ async def get_volume(volume_name: str, ctx: Context = None, environment_id: int 
 
 async def create_volume(
     name: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
     driver: str = "local",
     driver_opts: dict | None = None,
@@ -126,8 +128,8 @@ async def create_volume(
     """
     if isinstance(name, int) and not isinstance(name, bool):
         environment_id, name, ctx = name, str(ctx), environment_id
-    client = ctx.request_context.lifespan_context["dockhand"]
-    body = {
+    client = get_client(ctx)
+    body: dict[str, Any] = {
         "name": name,
         "driver": driver
     }
@@ -140,7 +142,7 @@ async def create_volume(
 
 async def browse_volume(
     name: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
     path: str = "/",
     limit: StrictInt = 100,
@@ -152,7 +154,7 @@ async def browse_volume(
     limit = validate_positive_int(limit, "limit", max_value=_MAX_VOLUME_BROWSE_LIMIT)
     if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
         raise ValueError(f"Invalid 'offset' value {offset!r}: must be a non-negative integer.")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     data = await client.get(
         f"/api/volumes/{encode_path(name.strip())}/browse",
@@ -163,6 +165,7 @@ async def browse_volume(
     if isinstance(data, dict) and isinstance(data.get("entries"), list):
         out = dict(data)
         paged = paginate_items(data["entries"], limit=limit, offset=offset)
+        assert isinstance(paged, dict)
         out["entries"] = paged["items"]
         out["total"] = paged["total"]
         out["offset"] = paged["offset"]
@@ -175,7 +178,7 @@ async def browse_volume(
 async def get_volume_file_content(
     name: str,
     path: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
     max_bytes: StrictInt = _DEFAULT_VOLUME_FILE_MAX_BYTES,
 ) -> dict:
@@ -185,7 +188,7 @@ async def get_volume_file_content(
     if not isinstance(path, str) or not path.strip():
         raise ValueError("'path' must be a non-empty string.")
     max_bytes = validate_positive_int(max_bytes, "max_bytes", max_value=_MAX_VOLUME_FILE_BYTES)
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     cleaned_path = path.strip()
     stream_cap = min(max_bytes * 2 + 4096, _MAX_VOLUME_FILE_BYTES + 65_536)
@@ -210,13 +213,13 @@ async def get_volume_file_content(
 
 async def release_volume_browser(
     name: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
 ) -> dict:
     """Release the cached helper container used to browse a Docker volume."""
     if not isinstance(name, str) or not name.strip():
         raise ValueError("'name' must be a non-empty string.")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     return await client.post(
         f"/api/volumes/{encode_path(name.strip())}/browse/release",
@@ -227,7 +230,7 @@ async def release_volume_browser(
 async def clone_volume(
     name: str,
     new_name: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
 ) -> dict:
     """Clone a Docker volume into a new named volume, preserving driver, options, and labels."""
@@ -235,7 +238,7 @@ async def clone_volume(
         raise ValueError("'name' must be a non-empty string.")
     if not isinstance(new_name, str) or not new_name.strip():
         raise ValueError("'new_name' must be a non-empty string.")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     return await client.post(
         f"/api/volumes/{encode_path(name.strip())}/clone",

@@ -2,19 +2,21 @@
 Git Credential management tools.
 """
 
-from mcp.server.fastmcp import FastMCP, Context
-from dockhand_mcp.utils import encode_path, redact_sensitive_dict
+from mcp.server.fastmcp import Context, FastMCP
 
-async def list_git_credentials(ctx: Context = None) -> list | dict:
+from dockhand_mcp.utils import encode_path, get_client, redact_sensitive_dict
+
+
+async def list_git_credentials(ctx: Context | None = None) -> list | dict:
     """List Git credentials (passwords, tokens, and private keys redacted for security)."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     creds = await client.get("/api/git/credentials")
     return redact_sensitive_dict(creds)
 
 async def create_git_credential(
     name: str,
     username: str = "",
-    ctx: Context = None,
+    ctx: Context | None = None,
     password: str | None = None,
     private_key: str | None = None,
     ssh_passphrase: str | None = None,
@@ -24,7 +26,7 @@ async def create_git_credential(
 
     ⚠️ SECURITY WARNING: Passing password, private_key, or ssh_passphrase exposes secrets in plain text within your chat history.
     """
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     effective_auth_type = auth_type
     if effective_auth_type is None:
         if private_key is not None:
@@ -47,7 +49,7 @@ async def create_git_credential(
 
 async def update_git_credential(
     credential_id: int,
-    ctx: Context = None,
+    ctx: Context | None = None,
     name: str | None = None,
     username: str | None = None,
     password: str | None = None,
@@ -59,7 +61,7 @@ async def update_git_credential(
 
     ⚠️ SECURITY WARNING: Passing password, private_key, or ssh_passphrase exposes secrets in plain text within your chat history.
     """
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     body: dict = {}
     if name is not None:
         body["name"] = name
@@ -76,9 +78,9 @@ async def update_git_credential(
     data = await client.put(f"/api/git/credentials/{encode_path(str(credential_id))}", json=body)
     return redact_sensitive_dict(data)
 
-async def delete_git_credential(credential_id: int, ctx: Context = None) -> dict:
+async def delete_git_credential(credential_id: int, ctx: Context | None = None) -> dict:
     """Delete a Git credential."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.delete(f"/api/git/credentials/{encode_path(str(credential_id))}")
 
 def register_git_credential_tools(mcp: FastMCP) -> None:

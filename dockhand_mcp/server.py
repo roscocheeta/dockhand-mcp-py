@@ -1,20 +1,20 @@
 """
 Dockhand MCP Server — FastMCP entry point.
 
-Uses stdio transport for integration with Antigravity-CLI.
+Uses stdio transport for integration with MCP clients.
 All logging goes to stderr to avoid corrupting the JSON-RPC stream on stdout.
 """
 
-import json
 import logging
 import math
 import os
 import sys
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Any, AsyncIterator
+from typing import Any
 from urllib.parse import urlparse
 
-from mcp.server.fastmcp import FastMCP, Context
+from mcp.server.fastmcp import FastMCP
 
 from .client import DockhandClient
 from .utils import redact_url_credentials
@@ -140,13 +140,7 @@ mcp = FastMCP(
     lifespan=lifespan,
 )
 
-
-def _get_client(ctx: Context) -> DockhandClient:
-    """Extract the DockhandClient from the request context."""
-    return ctx.request_context.lifespan_context["dockhand"]
-
-
-from .tools import register_all_tools
+from .tools import register_all_tools  # noqa: E402
 
 # ── Tools ────────────────────────────────────────────────────────────────
 

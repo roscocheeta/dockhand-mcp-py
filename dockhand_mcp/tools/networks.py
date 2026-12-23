@@ -2,9 +2,9 @@
 Network management tools.
 """
 
-from typing import Any
-from mcp.server.fastmcp import FastMCP, Context
-from dockhand_mcp.utils import encode_path, paginate_items, safe_glob_match, strip_nulls, truncate_id
+from mcp.server.fastmcp import Context, FastMCP
+
+from dockhand_mcp.utils import encode_path, get_client, paginate_items, safe_glob_match, strip_nulls, truncate_id
 
 
 def _compact_network(n: dict) -> dict:
@@ -19,7 +19,7 @@ def _compact_network(n: dict) -> dict:
 
 async def list_networks(
     environment_id: int | None = None,
-    ctx: Context = None,
+    ctx: Context | None = None,
     search: str | None = None,
     limit: int | None = None,
     offset: int = 0,
@@ -33,7 +33,7 @@ async def list_networks(
         limit: Optional maximum number of items to return (returns pagination envelope when set).
         offset: Zero-based starting offset for pagination (default 0).
     """
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     networks = await client.get("/api/networks", params={"env": await client.resolve_environment_id(environment_id)})
     if isinstance(networks, list):
         ordered = sorted(networks, key=lambda n: str(n.get("Id") or n.get("id") or ""))
@@ -49,22 +49,22 @@ async def list_networks(
         return paginate_items(items, limit=limit, offset=offset)
     return networks
 
-async def inspect_network(network_id: str, ctx: Context = None, environment_id: int | None = None) -> dict:
+async def inspect_network(network_id: str, ctx: Context | None = None, environment_id: int | None = None) -> dict:
     """Inspect a specific Docker network."""
     if isinstance(network_id, int) and not isinstance(network_id, bool):
         environment_id, network_id, ctx = network_id, str(ctx), environment_id
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.get(
         f"/api/networks/{encode_path(network_id)}", 
         params={"env": await client.resolve_environment_id(environment_id)}
     )
     return strip_nulls(data)
 
-async def delete_network(network_id: str, ctx: Context = None, environment_id: int | None = None) -> dict:
+async def delete_network(network_id: str, ctx: Context | None = None, environment_id: int | None = None) -> dict:
     """⚠️ DESTRUCTIVE: Delete a Docker network. Connected containers will lose connectivity."""
     if isinstance(network_id, int):
         environment_id, network_id, ctx = network_id, str(ctx), environment_id
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.delete(
         f"/api/networks/{encode_path(network_id)}", 
         params={"env": await client.resolve_environment_id(environment_id)}
@@ -72,7 +72,7 @@ async def delete_network(network_id: str, ctx: Context = None, environment_id: i
 
 async def create_network(
     name: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
     driver: str = "bridge",
     options: dict | None = None,
@@ -96,7 +96,7 @@ async def create_network(
     """
     if isinstance(name, int):
         environment_id, name, ctx = name, str(ctx), environment_id
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     body = {
         "name": name,
         "driver": driver,
@@ -112,11 +112,11 @@ async def create_network(
         
     return await client.post("/api/networks", json=body, params={"env": await client.resolve_environment_id(environment_id)})
 
-async def get_network(network_id: str, ctx: Context = None, environment_id: int | None = None) -> dict:
+async def get_network(network_id: str, ctx: Context | None = None, environment_id: int | None = None) -> dict:
     """Get details for a specific Docker network."""
     if isinstance(network_id, int):
         environment_id, network_id, ctx = network_id, str(ctx), environment_id
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     data = await client.get(
         f"/api/networks/{encode_path(network_id)}", 
         params={"env": await client.resolve_environment_id(environment_id)}
@@ -126,7 +126,7 @@ async def get_network(network_id: str, ctx: Context = None, environment_id: int 
 async def connect_container_to_network(
     network_id: str,
     container_id: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
     container_name: str | None = None,
 ) -> dict:
@@ -138,7 +138,7 @@ async def connect_container_to_network(
     body: dict[str, str] = {"containerId": container_id.strip()}
     if container_name is not None and container_name.strip():
         body["containerName"] = container_name.strip()
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     return await client.post(
         f"/api/networks/{encode_path(network_id.strip())}/connect",
@@ -150,7 +150,7 @@ async def connect_container_to_network(
 async def disconnect_container_from_network(
     network_id: str,
     container_id: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: int | None = None,
     container_name: str | None = None,
     force: bool = False,
@@ -163,7 +163,7 @@ async def disconnect_container_from_network(
     body: dict = {"containerId": container_id.strip(), "force": force}
     if container_name is not None and container_name.strip():
         body["containerName"] = container_name.strip()
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     env_id = await client.resolve_environment_id(environment_id)
     return await client.post(
         f"/api/networks/{encode_path(network_id.strip())}/disconnect",

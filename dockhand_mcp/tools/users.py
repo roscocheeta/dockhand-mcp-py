@@ -3,9 +3,11 @@ User and Auth/Token management tools.
 """
 
 from typing import Any
-from mcp.server.fastmcp import FastMCP, Context
+
+from mcp.server.fastmcp import Context, FastMCP
 from pydantic import StrictInt
-from dockhand_mcp.utils import encode_path, redact_sensitive_dict
+
+from dockhand_mcp.utils import encode_path, get_client, redact_sensitive_dict
 
 _VALID_MFA_ACTIONS = frozenset({"setup", "verify"})
 
@@ -31,9 +33,9 @@ def _compact_token(t: dict) -> dict:
     }
 
 
-async def list_users(ctx: Context = None) -> list:
+async def list_users(ctx: Context | None = None) -> list:
     """List all users in the Dockhand instance."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     users = await client.get("/api/users")
     if isinstance(users, list):
         return [_compact_user(u) for u in users]
@@ -42,7 +44,7 @@ async def list_users(ctx: Context = None) -> list:
 async def create_user(
     username: str,
     password: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     email: str | None = None,
     display_name: str | None = None,
 ) -> dict:
@@ -53,7 +55,7 @@ async def create_user(
     ⚠️ SECURITY WARNING: The password parameter is passed in plain text and visible in chat history.
     For production credentials, create users via the Dockhand web UI instead.
     """
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     body: dict[str, Any] = {
         "username": username,
         "password": password,
@@ -67,7 +69,7 @@ async def create_user(
 
 async def update_user(
     user_id: int,
-    ctx: Context = None,
+    ctx: Context | None = None,
     password: str | None = None,
     email: str | None = None,
     display_name: str | None = None,
@@ -80,7 +82,7 @@ async def update_user(
     ⚠️ SECURITY WARNING: Passing password exposes it in plain text in chat history.
     Demoting or deactivating the last admin requires confirm_disable_auth=True.
     """
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     body: dict[str, Any] = {}
     if password is not None:
         body["password"] = password
@@ -98,20 +100,20 @@ async def update_user(
     res = await client.put(f"/api/users/{encode_path(str(user_id))}", json=body)
     return redact_sensitive_dict(res)
 
-async def delete_user(user_id: int, ctx: Context = None) -> dict:
+async def delete_user(user_id: int, ctx: Context | None = None) -> dict:
     """Delete a user."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.delete(f"/api/users/{encode_path(str(user_id))}")
 
-async def list_tokens(ctx: Context = None) -> list:
+async def list_tokens(ctx: Context | None = None) -> list:
     """List API tokens for the currently authenticated user."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     tokens = await client.get("/api/auth/tokens")
     if isinstance(tokens, list):
         return [_compact_token(t) for t in tokens]
     return tokens
 
-async def create_token(name: str, ctx: Context = None) -> dict:
+async def create_token(name: str, ctx: Context | None = None) -> dict:
     """
     SECURITY WARNING: The raw token value is returned in the response.
     It will be visible in chat history. Please store it securely or
@@ -119,48 +121,48 @@ async def create_token(name: str, ctx: Context = None) -> dict:
     
     Create a new API token.
     """
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post("/api/auth/tokens", json={"name": name})
 
-async def delete_token(token_id: int, ctx: Context = None) -> dict:
+async def delete_token(token_id: int, ctx: Context | None = None) -> dict:
     """Delete an API token."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.delete(f"/api/auth/tokens/{encode_path(str(token_id))}")
 
-async def get_user(user_id: int, ctx: Context = None) -> dict:
+async def get_user(user_id: int, ctx: Context | None = None) -> dict:
     """Get details for a specific user."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     user = await client.get(f"/api/users/{encode_path(str(user_id))}")
     return _compact_user(user) if isinstance(user, dict) else user
 
-async def list_passkeys(ctx: Context = None) -> dict:
+async def list_passkeys(ctx: Context | None = None) -> dict:
     """List the signed-in user's registered passkeys (names and metadata only)."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.get("/api/profile/passkeys")
 
-async def delete_passkey(passkey_id: int, ctx: Context = None) -> dict:
+async def delete_passkey(passkey_id: int, ctx: Context | None = None) -> dict:
     """Remove one of the signed-in user's passkeys."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.delete(f"/api/profile/passkeys/{encode_path(str(passkey_id))}")
 
-async def list_roles(ctx: Context = None) -> list | dict:
+async def list_roles(ctx: Context | None = None) -> list | dict:
     """List all RBAC roles (built-in and custom; Enterprise)."""
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.get("/api/roles")
 
 
-async def get_role(role_id: StrictInt, ctx: Context = None) -> dict:
+async def get_role(role_id: StrictInt, ctx: Context | None = None) -> dict:
     """Get a single RBAC role by ID (Enterprise)."""
     if isinstance(role_id, bool) or not isinstance(role_id, int) or role_id < 1:
         raise ValueError(f"Invalid 'role_id' value {role_id!r}: must be a positive integer.")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.get(f"/api/roles/{encode_path(str(role_id))}")
 
 
 async def create_role(
     name: str,
     permissions: dict[str, Any] | list[Any],
-    ctx: Context = None,
+    ctx: Context | None = None,
     description: str | None = None,
     environment_ids: list[StrictInt] | None = None,
 ) -> dict:
@@ -172,13 +174,13 @@ async def create_role(
         body["description"] = description
     if environment_ids is not None:
         body["environmentIds"] = environment_ids
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post("/api/roles", json=body)
 
 
 async def update_role(
     role_id: StrictInt,
-    ctx: Context = None,
+    ctx: Context | None = None,
     name: str | None = None,
     description: str | None = None,
     permissions: dict[str, Any] | list[Any] | None = None,
@@ -198,30 +200,30 @@ async def update_role(
         body["environmentIds"] = environment_ids
     if not body:
         raise ValueError("At least one field must be provided to update a role.")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.put(f"/api/roles/{encode_path(str(role_id))}", json=body)
 
 
-async def delete_role(role_id: StrictInt, ctx: Context = None) -> dict:
+async def delete_role(role_id: StrictInt, ctx: Context | None = None) -> dict:
     """⚠️ DESTRUCTIVE: Delete a custom RBAC role by ID (Enterprise, admin required)."""
     if isinstance(role_id, bool) or not isinstance(role_id, int) or role_id < 1:
         raise ValueError(f"Invalid 'role_id' value {role_id!r}: must be a positive integer.")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.delete(f"/api/roles/{encode_path(str(role_id))}")
 
 
-async def list_user_roles(user_id: StrictInt, ctx: Context = None) -> list | dict:
+async def list_user_roles(user_id: StrictInt, ctx: Context | None = None) -> list | dict:
     """List RBAC roles assigned to a user (Enterprise)."""
     if isinstance(user_id, bool) or not isinstance(user_id, int) or user_id < 1:
         raise ValueError(f"Invalid 'user_id' value {user_id!r}: must be a positive integer.")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.get(f"/api/users/{encode_path(str(user_id))}/roles")
 
 
 async def assign_user_role(
     user_id: StrictInt,
     role_id: StrictInt,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: StrictInt | None = None,
 ) -> dict:
     """Assign an RBAC role to a user, optionally scoped to an environment (Enterprise, admin only)."""
@@ -232,14 +234,14 @@ async def assign_user_role(
     body: dict[str, Any] = {"roleId": role_id}
     if environment_id is not None:
         body["environmentId"] = environment_id
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.post(f"/api/users/{encode_path(str(user_id))}/roles", json=body)
 
 
 async def remove_user_role(
     user_id: StrictInt,
     role_id: StrictInt,
-    ctx: Context = None,
+    ctx: Context | None = None,
     environment_id: StrictInt | None = None,
 ) -> dict:
     """⚠️ DESTRUCTIVE: Remove an RBAC role assignment from a user (Enterprise, admin only)."""
@@ -250,14 +252,14 @@ async def remove_user_role(
     body: dict[str, Any] = {"roleId": role_id}
     if environment_id is not None:
         body["environmentId"] = environment_id
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.delete(f"/api/users/{encode_path(str(user_id))}/roles", json=body)
 
 
 async def manage_user_mfa(
     user_id: StrictInt,
     action: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
     token: str | None = None,
 ) -> dict:
     """⚠️ DESTRUCTIVE: Set up or verify TOTP MFA for a user ('setup' regenerates secret; 'verify' confirms a code).
@@ -273,7 +275,7 @@ async def manage_user_mfa(
     body: dict[str, Any] = {"action": cleaned_action}
     if token is not None and token.strip():
         body["token"] = token.strip()
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     res = await client.post(f"/api/users/{encode_path(str(user_id))}/mfa", json=body)
     if isinstance(res, dict):
         res = redact_sensitive_dict(res)
@@ -283,11 +285,11 @@ async def manage_user_mfa(
     return res
 
 
-async def disable_user_mfa(user_id: StrictInt, ctx: Context = None) -> dict:
+async def disable_user_mfa(user_id: StrictInt, ctx: Context | None = None) -> dict:
     """⚠️ DESTRUCTIVE: Disable MFA for a user."""
     if isinstance(user_id, bool) or not isinstance(user_id, int) or user_id < 1:
         raise ValueError(f"Invalid 'user_id' value {user_id!r}: must be a positive integer.")
-    client = ctx.request_context.lifespan_context["dockhand"]
+    client = get_client(ctx)
     return await client.delete(f"/api/users/{encode_path(str(user_id))}/mfa")
 
 

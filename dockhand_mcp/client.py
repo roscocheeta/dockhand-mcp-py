@@ -14,8 +14,8 @@ import json
 import logging
 import os
 import time
-from datetime import datetime, timedelta, timezone
-from typing import Any, Optional
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import httpx
 
@@ -65,7 +65,7 @@ class DockhandAuth:
         self._password = password
         self._api_token = api_token
         self._login_lock = asyncio.Lock()
-        self._session_expires_at: Optional[datetime] = None
+        self._session_expires_at: datetime | None = None
         self.session_version = 0
 
     @property
@@ -79,7 +79,7 @@ class DockhandAuth:
             return True
         if self._session_expires_at is None:
             return False
-        return datetime.now(timezone.utc) < self._session_expires_at
+        return datetime.now(UTC) < self._session_expires_at
 
     async def ensure_authenticated(self, client: httpx.AsyncClient) -> None:
         """Re-authenticate if expired or not yet logged in."""
@@ -147,7 +147,7 @@ class DockhandAuth:
                 f"Response: {safe_body}"
             )
 
-        self._session_expires_at = datetime.now(timezone.utc) + self.SESSION_TIMEOUT
+        self._session_expires_at = datetime.now(UTC) + self.SESSION_TIMEOUT
         self.session_version += 1
         logger.info("Authenticated with Dockhand (session valid for ~23h)")
 
@@ -188,7 +188,7 @@ class DockhandClient:
             follow_redirects=False,
             verify=verify_ssl,
         )
-        self._cached_default_env: Optional[int] = None
+        self._cached_default_env: int | None = None
         self._env_resolve_lock = asyncio.Lock()
 
     def _check_read_only(self, method: str, path: str) -> None:
@@ -212,7 +212,7 @@ class DockhandClient:
         await self.close()
 
 
-    async def resolve_environment_id(self, environment_id: Optional[int] = None) -> int:
+    async def resolve_environment_id(self, environment_id: int | None = None) -> int:
         """
         Resolve the target environment ID.
 
@@ -232,8 +232,10 @@ class DockhandClient:
         if env_var:
             try:
                 parsed_env = int(env_var)
-            except ValueError:
-                raise ValueError(f"Invalid DOCKHAND_DEFAULT_ENV '{env_var}': must be a positive integer environment ID.")
+            except ValueError as exc:
+                raise ValueError(
+                    f"Invalid DOCKHAND_DEFAULT_ENV '{env_var}': must be a positive integer environment ID."
+                ) from exc
             if parsed_env < 1:
                 raise ValueError(f"Invalid DOCKHAND_DEFAULT_ENV '{env_var}': must be a positive integer (>= 1).")
             return parsed_env
@@ -315,7 +317,7 @@ class DockhandClient:
     # ── Generic HTTP methods ─────────────────────────────────────────────
 
     async def get(
-        self, path: str, params: Optional[dict[str, Any]] = None, *, redact: bool = True
+        self, path: str, params: dict[str, Any] | None = None, *, redact: bool = True
     ) -> Any:
         """Authenticated GET returning parsed JSON."""
         return await self._request("GET", path, params=params, redact=redact)
@@ -324,9 +326,9 @@ class DockhandClient:
         self,
         path: str,
         json: Any = None,
-        params: Optional[dict[str, Any]] = None,
-        data: Optional[dict[str, Any]] = None,
-        files: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
+        data: dict[str, Any] | None = None,
+        files: dict[str, Any] | None = None,
     ) -> Any:
         """Authenticated POST returning parsed JSON."""
         return await self._request("POST", path, json_body=json, params=params, data=data, files=files)
@@ -335,7 +337,7 @@ class DockhandClient:
         self,
         path: str,
         json: Any = None,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
     ) -> Any:
         """Authenticated PUT returning parsed JSON."""
         return await self._request("PUT", path, json_body=json, params=params)
@@ -343,7 +345,7 @@ class DockhandClient:
     async def delete(
         self,
         path: str,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         json: Any = None,
     ) -> Any:
         """Authenticated DELETE returning parsed JSON. Some Dockhand DELETE
@@ -353,9 +355,9 @@ class DockhandClient:
     async def download_bytes(
         self,
         path: str,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         max_bytes: int = 32768,
-        on_chunk: Optional[Any] = None,
+        on_chunk: Any | None = None,
     ) -> tuple[bytes, bool, dict[str, str]]:
         """Stream an authenticated GET response up to max_bytes.
 
@@ -373,12 +375,14 @@ class DockhandClient:
             kwargs["params"] = clean_params
 
         current_version = self._auth.session_version
-        for attempt in range(2):
+        retried = False
+        while True:
             need_reauth = False
             try:
                 async with self._client.stream("GET", path, **kwargs) as resp:
-                    if resp.status_code == 401 and not self._auth.uses_token and attempt == 0:
+                    if resp.status_code == 401 and not self._auth.uses_token and not retried:
                         need_reauth = True
+                        retried = True
                     else:
                         self._raise_for_redirect(resp, "GET", path)
                         if resp.status_code >= 400:
@@ -435,16 +439,16 @@ class DockhandClient:
             if need_reauth:
                 await self._auth.invalidate_and_retry(self._client, current_version)
 
-    # ── Health check shorthand ───────────────────────────────────────────
+    # ── Server-Sent Events (SSE) helpers ─────────────────────────────────
 
     async def post_sse(
-        self, path: str, json: Any = None, params: Optional[dict[str, Any]] = None
+        self, path: str, json: Any = None, params: dict[str, Any] | None = None
     ) -> Any:
         """POST returning Server-Sent Events. Parses the events and returns combined output."""
         return await self._request_sse("POST", path, json_body=json, params=params)
 
     async def put_sse(
-        self, path: str, json: Any = None, params: Optional[dict[str, Any]] = None
+        self, path: str, json: Any = None, params: dict[str, Any] | None = None
     ) -> Any:
         """PUT returning Server-Sent Events. Parses the events and returns combined output."""
         return await self._request_sse("PUT", path, json_body=json, params=params)
@@ -454,7 +458,7 @@ class DockhandClient:
         method: str,
         path: str,
         json_body: Any = None,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Make a request expecting an SSE stream and parse the data lines."""
         self._check_read_only(method, path)
@@ -463,7 +467,7 @@ class DockhandClient:
         clean_params = {k: v for k, v in params.items() if v is not None} if params else None
         
         headers = {"Accept": "text/event-stream"}
-        kwargs = {"headers": headers}
+        kwargs: dict[str, Any] = {"headers": headers}
         if json_body is not None:
             kwargs["json"] = json_body
         if clean_params:
@@ -519,7 +523,7 @@ class DockhandClient:
             ) from exc
 
     @staticmethod
-    def _extract_job_id(data: Any) -> Optional[str]:
+    def _extract_job_id(data: Any) -> str | None:
         if (
             isinstance(data, dict)
             and set(data.keys()) == {"jobId"}
@@ -561,7 +565,7 @@ class DockhandClient:
             had_failure = True
             output_parts.append(str(job["error"]))
 
-        for entry in lines:
+        for entry in (lines or []):
             if not isinstance(entry, dict):
                 continue
             ev = str(entry.get("event", "")).lower()
@@ -795,9 +799,9 @@ class DockhandClient:
         method: str,
         path: str,
         json_body: Any = None,
-        params: Optional[dict[str, Any]] = None,
-        data: Optional[dict[str, Any]] = None,
-        files: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
+        data: dict[str, Any] | None = None,
+        files: dict[str, Any] | None = None,
         *,
         redact: bool = True,
     ) -> Any:
@@ -823,9 +827,9 @@ class DockhandClient:
         method: str,
         path: str,
         json_body: Any = None,
-        params: Optional[dict[str, Any]] = None,
-        data: Optional[dict[str, Any]] = None,
-        files: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
+        data: dict[str, Any] | None = None,
+        files: dict[str, Any] | None = None,
     ) -> httpx.Response:
         """
         Make an authenticated request with transparent 401 retry.

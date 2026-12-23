@@ -313,7 +313,9 @@ class TestUtils:
         def _boom(_s):
             raise InvalidOperation("bad decimal")
 
-        monkeypatch.setattr(utils_mod, "Decimal", _boom)
+        import dockhand_mcp.validation as validation_mod
+
+        monkeypatch.setattr(validation_mod, "Decimal", _boom)
         with pytest.raises(ValueError, match="Invalid memory value"):
             utils_mod.parse_memory_bytes("512m")
 
