@@ -119,6 +119,24 @@ class TestConfigCombinations:
                 assert _get_config()["verify_ssl"] is False
             assert "SSL certificate verification is DISABLED" in caplog.text
 
+    def test_base_url_fallback_and_timeout_validation(self, monkeypatch):
+        monkeypatch.delenv("DOCKHAND_URL", raising=False)
+        monkeypatch.setenv("DOCKHAND_BASE_URL", "http://fallback.test:3866")
+        monkeypatch.setenv("DOCKHAND_API_TOKEN", "dh_tok")
+        monkeypatch.delenv("DOCKHAND_TIMEOUT", raising=False)
+
+        cfg = _get_config()
+        assert cfg["url"] == "http://fallback.test:3866"
+        assert cfg["timeout"] == 30.0
+
+        monkeypatch.setenv("DOCKHAND_TIMEOUT", "45.5")
+        assert _get_config()["timeout"] == 45.5
+
+        for bad_timeout in ("abc", "0", "-5", "nan", "inf"):
+            monkeypatch.setenv("DOCKHAND_TIMEOUT", bad_timeout)
+            with pytest.raises(SystemExit):
+                _get_config()
+
 
 class TestReadOnlyModeEndToEnd:
     """Verifies DOCKHAND_READ_ONLY across both client and tool registration layers."""

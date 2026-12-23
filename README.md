@@ -50,7 +50,7 @@ The server is configured via environment variables:
 | `DOCKHAND_DEFAULT_ENV` | Integer | *Auto* | Default environment ID override. If omitted, auto-resolves single environment. |
 | `DOCKHAND_READ_ONLY` | Boolean | `false` | When `true`, exposes only read-only tools and blocks all POST/PUT/DELETE calls. |
 | `DOCKHAND_VERIFY_SSL` | Boolean | `true` | Set to `false` if your homelab uses private self-signed TLS certificates. |
-| `DOCKHAND_TIMEOUT` | Float | `60.0` | Request timeout in seconds for standard HTTP endpoints. |
+| `DOCKHAND_TIMEOUT` | Float | `30.0` | Request timeout in seconds for standard HTTP endpoints. |
 | `DOCKHAND_DISABLE_TOOLS` | String | *None* | Comma-separated list of tool names to hide from the registered catalog. |
 | `DOCKHAND_EXPORT_DIR` | String | *None* | Optional sandboxed directory for saving full CSV/JSON vulnerability exports (`export_vulnerabilities(..., save_to_file=True)`). Disabled by default. |
 

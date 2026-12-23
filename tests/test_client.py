@@ -652,5 +652,67 @@ class TestClientEdgeCases:
                 assert exc_env.value.status_code == 503
                 assert "unreachable" in exc_env.value.detail
 
+    @pytest.mark.asyncio
+    async def test_client_timeouts_and_23h_session_lifetime(self, monkeypatch):
+        from datetime import datetime, timedelta, timezone
+        from dockhand_mcp.client import DockhandClient, DockhandAuth
+
+        # Default 30s timeout and custom timeout override
+        async with DockhandClient("http://dockhand.test", api_token="tok") as default_client:
+            assert default_client._client.timeout.read == 30.0
+            assert default_client._client.timeout.connect == 10.0
+
+        async with DockhandClient("http://dockhand.test", api_token="tok", timeout=60.0) as custom_client:
+            assert custom_client._client.timeout.read == 60.0
+            assert custom_client._client.timeout.connect == 10.0
+
+        # SSE uses 300s timeout
+        captured_timeouts: list[httpx.Timeout] = []
+        async with DockhandClient("http://dockhand.test", api_token="tok") as sse_client:
+            orig_request = sse_client._client.request
+
+            async def _spy_request(method, url, **kwargs):
+                if "timeout" in kwargs:
+                    captured_timeouts.append(kwargs["timeout"])
+                return await orig_request(method, url, **kwargs)
+
+            monkeypatch.setattr(sse_client._client, "request", _spy_request)
+            with respx.mock:
+                respx.post("http://dockhand.test/api/stacks/web/deploy").mock(
+                    return_value=Response(
+                        200,
+                        text='data: {"success": true}\n\n',
+                        headers={"Content-Type": "text/event-stream"},
+                    )
+                )
+                await sse_client.post_sse("/api/stacks/web/deploy")
+        assert len(captured_timeouts) == 1
+        assert captured_timeouts[0].read == 300.0
+        assert captured_timeouts[0].connect == 10.0
+
+        # 23-hour proactive session lifetime
+        assert DockhandAuth.SESSION_TIMEOUT == timedelta(hours=23)
+        async with DockhandClient("http://dockhand.test", "admin", "secret") as auth_client:
+            with respx.mock:
+                login_route = respx.post("http://dockhand.test/api/auth/login").mock(
+                    return_value=Response(200, json={"ok": True}, headers={"Set-Cookie": "sid=abc; Path=/"})
+                )
+                respx.get("http://dockhand.test/api/health").mock(return_value=Response(200, json={"status": "ok"}))
+
+                await auth_client.health_check()
+                assert login_route.call_count == 1
+                assert auth_client._auth._is_valid() is True
+
+                # Still valid just before 23h
+                auth_client._auth._session_expires_at = datetime.now(timezone.utc) + timedelta(minutes=1)
+                await auth_client.health_check()
+                assert login_route.call_count == 1
+
+                # Expired after 23h -> proactive re-login before request
+                auth_client._auth._session_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+                assert auth_client._auth._is_valid() is False
+                await auth_client.health_check()
+                assert login_route.call_count == 2
+
 
 
