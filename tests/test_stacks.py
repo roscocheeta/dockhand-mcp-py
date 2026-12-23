@@ -289,7 +289,6 @@ async def test_stack_compose_env_and_lifecycle_operations(mock_client, mock_ctx)
         update_stack_env,
         update_stack_env_raw,
         remove_stack_env_vars,
-        check_stack_env_collisions,
         validate_stack_env,
         deploy_stack,
         start_stack,
@@ -311,22 +310,27 @@ async def test_stack_compose_env_and_lifecycle_operations(mock_client, mock_ctx)
         respx.put("http://dockhand.test/api/stacks/web/compose?env=1").mock(
             return_value=Response(200, json={"saved": True})
         )
+        respx.get("http://dockhand.test/api/stacks/web/env?env=1").mock(
+            return_value=Response(
+                200,
+                json={
+                    "variables": [
+                        {"key": "OLD_VAR", "value": "x", "isSecret": False},
+                        {"key": "KEEP_SECRET", "value": "***", "isSecret": True},
+                    ]
+                },
+            )
+        )
         respx.put("http://dockhand.test/api/stacks/web/env?env=1").mock(
             return_value=Response(
                 200,
-                json={"envVars": [{"key": "API_SECRET", "value": "sec_123", "isSecret": True}]},
+                json={"envVars": [{"key": "API_SECRET", "value": "sec_123", "isSecret": True}], "variables": [{"key": "KEEP_SECRET", "value": "***", "isSecret": True}]},
             )
         )
         respx.put("http://dockhand.test/api/stacks/web/env/raw?env=1").mock(
             return_value=Response(200, json={"content": "API_SECRET=sec_123\nPORT=8080\n"})
         )
-        respx.delete("http://dockhand.test/api/stacks/web/env?env=1").mock(
-            return_value=Response(200, json={"removed": ["OLD_VAR"]})
-        )
-        respx.get("http://dockhand.test/api/stacks/web/env/collisions?env=1").mock(
-            return_value=Response(200, json={"collisions": []})
-        )
-        respx.get("http://dockhand.test/api/stacks/web/env/validate?env=1").mock(
+        respx.post("http://dockhand.test/api/stacks/web/env/validate?env=1").mock(
             return_value=Response(200, json={"valid": True})
         )
         respx.post("http://dockhand.test/api/stacks/web/deploy?env=1").mock(return_value=sse_ok)
@@ -336,8 +340,8 @@ async def test_stack_compose_env_and_lifecycle_operations(mock_client, mock_ctx)
         respx.delete("http://dockhand.test/api/stacks/web?env=1&force=true&files=false").mock(
             return_value=Response(200, json={"deleted": True})
         )
-        respx.post("http://dockhand.test/api/stacks/web/adopt?env=1").mock(
-            return_value=Response(200, json={"adopted": True})
+        respx.post("http://dockhand.test/api/stacks/adopt").mock(
+            return_value=Response(200, json={"adopted": ["web"], "failed": []})
         )
         respx.post("http://dockhand.test/api/stacks/web/relocate?env=1").mock(
             return_value=Response(200, json={"relocated": True})
@@ -361,15 +365,15 @@ async def test_stack_compose_env_and_lifecycle_operations(mock_client, mock_ctx)
         assert "API_SECRET=***REDACTED***" in upd_raw["content"]
         assert "sec_123" not in upd_raw["content"]
 
-        assert (await remove_stack_env_vars(1, "web", ["OLD_VAR"], mock_ctx))["removed"] == ["OLD_VAR"]
-        assert (await check_stack_env_collisions(1, "web", mock_ctx))["collisions"] == []
+        rem_res = await remove_stack_env_vars(1, "web", ["OLD_VAR"], mock_ctx)
+        assert rem_res["variables"] == [{"key": "KEEP_SECRET", "value": "***", "isSecret": True}]
         assert (await validate_stack_env(1, "web", mock_ctx))["valid"] is True
         assert (await deploy_stack(1, "web", mock_ctx))["success"] is True
         assert (await start_stack(1, "web", mock_ctx))["success"] is True
         assert (await stop_stack(1, "web", mock_ctx))["success"] is True
         assert (await down_stack(1, "web", mock_ctx, remove_volumes=True))["success"] is True
         assert (await delete_stack(1, "web", mock_ctx, force=True, files=False))["deleted"] is True
-        assert (await adopt_stack(1, "web", mock_ctx))["adopted"] is True
+        assert (await adopt_stack(1, "web", "/stacks/web/compose.yml", mock_ctx))["adopted"] == ["web"]
         assert (await relocate_stack(1, "web", "/new/path", mock_ctx))["relocated"] is True
         assert (await get_stack_deploy_history(1, "web", mock_ctx))[0]["id"] == 1
 @pytest.mark.asyncio

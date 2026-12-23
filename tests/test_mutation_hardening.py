@@ -22,7 +22,6 @@ EXPECTED_READ_ONLY = frozenset({
     "browse_dhi_catalog",
     "browse_volume",
     "check_self_update",
-    "check_stack_env_collisions",
     "diff_backup_snapshots",
     "dump_backup_snapshot_file",
     "get_activity",
@@ -144,7 +143,6 @@ EXPECTED_READ_ONLY = frozenset({
     "list_vulnerabilities",
     "review_git_stack",
     "search_registry",
-    "validate_stack_env",
 })
 
 EXPECTED_MUTATING_NON_DESTRUCTIVE = frozenset({
@@ -168,7 +166,6 @@ EXPECTED_MUTATING_NON_DESTRUCTIVE = frozenset({
     "create_notification",
     "create_registry",
     "create_role",
-    "create_schedule",
     "create_secret_provider",
     "create_stack",
     "create_tag",
@@ -238,6 +235,7 @@ EXPECTED_MUTATING_NON_DESTRUCTIVE = frozenset({
     "update_theme_settings",
     "update_user",
     "validate_stack_compose",
+    "validate_stack_env",
     "verify_backup_destination",
 })
 
@@ -273,6 +271,7 @@ EXPECTED_DESTRUCTIVE = frozenset({
     "delete_token",
     "delete_user",
     "delete_volume",
+    "deploy_git_repository",
     "deploy_git_stack",
     "deploy_stack",
     "disable_user_mfa",
@@ -312,7 +311,6 @@ EXPECTED_DESTRUCTIVE = frozenset({
     "sync_and_deploy_git_stack",
     "trigger_environment_build_cache_prune",
     "trigger_environment_image_prune",
-    "trigger_git_webhook",
     "trigger_self_update",
     "update_container",
     "update_container_runtime",
@@ -332,7 +330,7 @@ def test_exhaustive_tool_annotations_cover_all_298_tools():
     register_all_tools(mcp, read_only=False)
     tools = mcp._tool_manager._tools
 
-    assert len(tools) == 299
+    assert len(tools) == 297
     assert EXPECTED_READ_ONLY.isdisjoint(EXPECTED_MUTATING_NON_DESTRUCTIVE)
     assert EXPECTED_READ_ONLY.isdisjoint(EXPECTED_DESTRUCTIVE)
     assert EXPECTED_MUTATING_NON_DESTRUCTIVE.isdisjoint(EXPECTED_DESTRUCTIVE)

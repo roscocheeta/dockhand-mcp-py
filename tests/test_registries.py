@@ -94,7 +94,7 @@ async def test_get_create_delete_test_registry_strip_passwords(mock_client):
         create_route = respx.post("http://dockhand.test/api/registries?env=1").mock(
             return_value=Response(200, json=mock_resp)
         )
-        test_route = respx.post("http://dockhand.test/api/registries/2/test?env=1").mock(
+        test_route = respx.post("http://dockhand.test/api/registries/test").mock(
             return_value=Response(200, json={"success": True})
         )
         del_route = respx.delete("http://dockhand.test/api/registries/2?env=1").mock(

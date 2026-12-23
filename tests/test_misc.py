@@ -1,7 +1,6 @@
 import pytest
 import respx
 from httpx import Response
-from dockhand_mcp.tools.misc import create_schedule
 
 class MockContext:
     def __init__(self, client):
@@ -9,62 +8,6 @@ class MockContext:
             def __init__(self, client):
                 self.lifespan_context = {"dockhand": client}
         self.request_context = LifespanContext(client)
-
-@pytest.mark.asyncio
-async def test_create_schedule_basic(mock_client):
-    mock_ctx = MockContext(mock_client)
-    
-    with respx.mock:
-        route = respx.post("http://dockhand.test/api/schedules").mock(
-            return_value=Response(200, json={"success": True})
-        )
-        
-        result = await create_schedule(
-            name="Daily Backup",
-            cron_expression="0 0 * * *",
-            action="backup",
-            ctx=mock_ctx
-        )
-        
-        assert route.called
-        import json
-        payload = json.loads(route.calls.last.request.content)
-        assert payload["name"] == "Daily Backup"
-        assert payload["cron"] == "0 0 * * *"
-        assert payload["action"] == "backup"
-        assert payload["enabled"] is True
-        assert "scheduleType" not in payload
-
-@pytest.mark.asyncio
-async def test_create_schedule_full(mock_client):
-    mock_ctx = MockContext(mock_client)
-    
-    with respx.mock:
-        route = respx.post("http://dockhand.test/api/schedules").mock(
-            return_value=Response(200, json={"success": True})
-        )
-        
-        result = await create_schedule(
-            name="Scan Schedule",
-            cron_expression="0 2 * * *",
-            action="scan",
-            ctx=mock_ctx,
-            vulnerability_criteria={"level": "high"},
-            schedule_type=2,
-            container_name="db",
-            env_id=1,
-            enabled=False
-        )
-        
-        assert route.called
-        import json
-        payload = json.loads(route.calls.last.request.content)
-        assert payload["name"] == "Scan Schedule"
-        assert payload["vulnerabilityCriteria"] == {"level": "high"}
-        assert payload["scheduleType"] == 2
-        assert payload["containerName"] == "db"
-        assert payload["env"] == 1
-        assert payload["enabled"] is False
 
 @pytest.mark.asyncio
 async def test_delete_snapshots(mock_client):
@@ -381,17 +324,17 @@ async def test_remaining_misc_tools(mock_client):
         respx.get("http://dockhand.test/api/config-sets").mock(
             return_value=Response(200, json=[{"id": 1, "name": "common"}])
         )
-        respx.put("http://dockhand.test/api/auto-update/web?env=1").mock(
+        respx.post("http://dockhand.test/api/auto-update/web?env=1").mock(
             return_value=Response(200, json={"enabled": False})
         )
-        respx.get("http://dockhand.test/api/users/preferences/theme").mock(
-            return_value=Response(200, json={"theme": "dark"})
+        respx.get("http://dockhand.test/api/profile/preferences").mock(
+            return_value=Response(200, json={"lightTheme": "light", "darkTheme": "dark", "font": "inter"})
         )
-        respx.put("http://dockhand.test/api/users/preferences/theme").mock(
-            return_value=Response(200, json={"theme": "light"})
+        respx.put("http://dockhand.test/api/profile/preferences").mock(
+            return_value=Response(200, json={"saved": True, "lightTheme": "solarized", "darkTheme": "nord"})
         )
-        respx.put("http://dockhand.test/api/preferences/grid").mock(
-            return_value=Response(200, json={"columns": 4})
+        respx.post("http://dockhand.test/api/preferences/grid").mock(
+            return_value=Response(200, json={"preferences": {"containers": [{"id": "name", "visible": True}]}})
         )
 
         notif = await create_notification("Slack", "https://hooks.slack.com/services/T1/B1/sec_tok", mock_ctx)
@@ -402,9 +345,16 @@ async def test_remaining_misc_tools(mock_client):
         assert (await set_preferences({"defaultEnv": 1}, mock_ctx))["saved"] is True
         assert (await list_config_sets(mock_ctx))[0]["name"] == "common"
         assert (await set_auto_update(1, "web", False, mock_ctx))["enabled"] is False
-        assert (await get_theme_settings(mock_ctx))["theme"] == "dark"
-        assert (await update_theme_settings("light", mock_ctx))["theme"] == "light"
-        assert (await set_grid_preferences({"columns": 4}, mock_ctx))["columns"] == 4
+        assert await get_theme_settings(mock_ctx) == {"lightTheme": "light", "darkTheme": "dark"}
+        respx.get("http://dockhand.test/api/profile/preferences").mock(
+            return_value=Response(200, text="plain-theme")
+        )
+        assert await get_theme_settings(mock_ctx) == "plain-theme"
+        assert (await update_theme_settings(light_theme="solarized", dark_theme="nord", ctx=mock_ctx))["lightTheme"] == "solarized"
+        with pytest.raises(ValueError, match="light_theme"):
+            await update_theme_settings(ctx=mock_ctx)
+        grid_res = await set_grid_preferences("containers", [{"id": "name", "visible": True}], mock_ctx)
+        assert "containers" in grid_res["preferences"]
 
 @pytest.mark.asyncio
 async def test_language_preference(mock_client):

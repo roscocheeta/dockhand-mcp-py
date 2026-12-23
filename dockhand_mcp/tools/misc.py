@@ -38,36 +38,6 @@ async def list_schedules(ctx: Context = None) -> list:
     client = ctx.request_context.lifespan_context["dockhand"]
     return await client.get("/api/schedules")
 
-async def create_schedule(
-    name: str, 
-    cron_expression: str, 
-    action: str, 
-    ctx: Context = None,
-    vulnerability_criteria: dict | None = None,
-    schedule_type: int | None = None,
-    container_name: str | None = None,
-    env_id: int | None = None,
-    enabled: bool = True
-) -> dict:
-    """Create a new automation schedule."""
-    client = ctx.request_context.lifespan_context["dockhand"]
-    body = {
-        "name": name, 
-        "cron": cron_expression, 
-        "action": action,
-        "enabled": enabled
-    }
-    if vulnerability_criteria:
-        body["vulnerabilityCriteria"] = vulnerability_criteria
-    if schedule_type is not None:
-        body["scheduleType"] = schedule_type
-    if container_name:
-        body["containerName"] = container_name
-    if env_id is not None:
-        body["env"] = env_id
-        
-    return await client.post("/api/schedules", json=body)
-
 async def list_templates(ctx: Context = None) -> list:
     """List available App Templates."""
     client = ctx.request_context.lifespan_context["dockhand"]
@@ -111,7 +81,7 @@ async def get_auto_update(environment_id: int, container_id: str, ctx: Context =
 async def set_auto_update(environment_id: int, container_id: str, enabled: bool, ctx: Context = None) -> dict:
     """Set the auto-update policy for a container."""
     client = ctx.request_context.lifespan_context["dockhand"]
-    return await client.put(
+    return await client.post(
         f"/api/auto-update/{encode_path(container_id)}", 
         json={"enabled": enabled},
         params={"env": environment_id}
@@ -130,24 +100,38 @@ async def get_secret_provider(provider_id: int, ctx: Context = None) -> dict:
     return redact_sensitive_dict(data)
 
 async def get_theme_settings(ctx: Context = None) -> dict:
-    """Get UI theme settings."""
+    """Get UI theme settings (lightTheme / darkTheme) from user profile preferences."""
     client = ctx.request_context.lifespan_context["dockhand"]
-    return await client.get("/api/users/preferences/theme")
+    prefs = await client.get("/api/profile/preferences")
+    if isinstance(prefs, dict):
+        return {k: prefs[k] for k in ("lightTheme", "darkTheme") if k in prefs} or prefs
+    return prefs
 
-async def update_theme_settings(theme: str, ctx: Context = None) -> dict:
-    """Update UI theme settings."""
+async def update_theme_settings(
+    light_theme: str | None = None,
+    dark_theme: str | None = None,
+    ctx: Context = None,
+) -> dict:
+    """Update UI theme settings (lightTheme and/or darkTheme) via /api/profile/preferences."""
+    body: dict[str, str] = {}
+    if light_theme is not None:
+        body["lightTheme"] = light_theme
+    if dark_theme is not None:
+        body["darkTheme"] = dark_theme
+    if not body:
+        raise ValueError("Provide at least one of 'light_theme' or 'dark_theme'.")
     client = ctx.request_context.lifespan_context["dockhand"]
-    return await client.put("/api/users/preferences/theme", json={"theme": theme})
+    return await client.put("/api/profile/preferences", json=body)
 
 async def get_sidebar_preferences(ctx: Context = None) -> dict:
     """Get sidebar preferences."""
     client = ctx.request_context.lifespan_context["dockhand"]
     return await client.get("/api/preferences/sidebar")
 
-async def set_grid_preferences(grid: dict, ctx: Context = None) -> dict:
-    """Set UI grid layout preferences."""
+async def set_grid_preferences(grid_id: str, columns: list[dict], ctx: Context = None) -> dict:
+    """Set UI grid column preferences via POST /api/preferences/grid."""
     client = ctx.request_context.lifespan_context["dockhand"]
-    return await client.put("/api/preferences/grid", json=grid)
+    return await client.post("/api/preferences/grid", json={"gridId": grid_id, "columns": columns})
 
 async def delete_snapshots(destination_id: int, snapshot_ids: list[str], ctx: Context = None) -> dict:
     """Bulk-delete backup snapshots from a specific destination."""
@@ -698,7 +682,6 @@ def register_misc_tools(mcp: FastMCP) -> None:
     mcp.add_tool(list_notification_event_types)
     mcp.add_tool(trigger_test_notification)
     mcp.add_tool(list_schedules)
-    mcp.add_tool(create_schedule)
     mcp.add_tool(run_schedule)
     mcp.add_tool(toggle_schedule)
     mcp.add_tool(toggle_system_schedule)

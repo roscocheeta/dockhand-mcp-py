@@ -171,12 +171,23 @@ async def scan_all_vulnerabilities(
     env_param = await _resolve_vuln_env_param(client, environment_id, environment_ids)
     return await client.post_sse("/api/vulnerabilities/scan-all", params={"env": env_param})
 
-async def list_image_scans(image_id: str, ctx: Context = None, environment_id: int | None = None) -> dict:
-    """List vulnerability scans for a specific image."""
+async def list_image_scans(
+    image_id: str,
+    ctx: Context = None,
+    environment_id: int | None = None,
+    scanner: str | None = None,
+) -> dict:
+    """Return the latest cached vulnerability scan result for an image (not full scan history)."""
     if isinstance(image_id, int):
         environment_id, image_id, ctx = image_id, str(ctx), environment_id
     client = ctx.request_context.lifespan_context["dockhand"]
-    return await client.get(f"/api/images/{encode_path(image_id)}/scans", params={"env": await client.resolve_environment_id(environment_id)})
+    params: dict = {
+        "image": image_id,
+        "env": await client.resolve_environment_id(environment_id),
+    }
+    if scanner is not None:
+        params["scanner"] = scanner
+    return await client.get("/api/images/scan", params=params)
 
 async def scan_image(
     image_name: str, 

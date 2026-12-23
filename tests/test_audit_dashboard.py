@@ -70,10 +70,10 @@ async def test_audit_log_and_users(mock_client, mock_ctx):
 @pytest.mark.asyncio
 async def test_dashboard_and_activity(mock_client, mock_ctx):
     with respx.mock:
-        dash_route = respx.get("http://dockhand.test/api/dashboard?env=1").mock(
+        dash_route = respx.get("http://dockhand.test/api/dashboard/stats?env=1").mock(
             return_value=Response(200, json={"containersRunning": 5, "imagesCount": 12})
         )
-        act_route = respx.get("http://dockhand.test/api/dashboard/activity?limit=20").mock(
+        act_route = respx.get("http://dockhand.test/api/activity?limit=20").mock(
             return_value=Response(200, json=[{"event": "start", "container": "web"}])
         )
 

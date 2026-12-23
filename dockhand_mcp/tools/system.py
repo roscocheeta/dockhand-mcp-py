@@ -44,36 +44,39 @@ async def get_changelog(ctx: Context = None, max_lines: int = 50) -> str:
     return content
 
 async def prune_all(environment_id: int | None = None, ctx: Context = None) -> dict:
-    """Prune all unused Docker resources (containers, networks, images, volumes)."""
+    """⚠️ DESTRUCTIVE: Prune all unused Docker resources (containers, networks, images, volumes)."""
     client = ctx.request_context.lifespan_context["dockhand"]
-    return await client.post("/api/system/prune/all", params={"env": await client.resolve_environment_id(environment_id)})
+    return await client.post("/api/prune/all", params={"env": await client.resolve_environment_id(environment_id)})
 
 async def prune_containers(environment_id: int | None = None, ctx: Context = None) -> dict:
-    """Prune unused Docker containers."""
+    """⚠️ DESTRUCTIVE: Prune unused Docker containers."""
     client = ctx.request_context.lifespan_context["dockhand"]
-    return await client.post("/api/system/prune/containers", params={"env": await client.resolve_environment_id(environment_id)})
+    return await client.post("/api/prune/containers", params={"env": await client.resolve_environment_id(environment_id)})
 
-async def prune_images(environment_id: int | None = None, ctx: Context = None, dangling: bool = False) -> dict:
-    """Prune unused Docker images.
-    
+async def prune_images(environment_id: int | None = None, ctx: Context = None, dangling: bool = True) -> dict:
+    """⚠️ DESTRUCTIVE: Prune unused Docker images.
+
     Args:
-        dangling: If true, only prune dangling images (not tagged and not used). If false, prune all unused images.
+        environment_id: Target environment ID (optional, auto-resolves to default).
+        ctx: FastMCP Context.
+        dangling: When True (default), prune only dangling images. Pass dangling=False to prune all unused images.
     """
     client = ctx.request_context.lifespan_context["dockhand"]
-    params: dict = {"env": await client.resolve_environment_id(environment_id)}
-    if dangling:
-        params["dangling"] = "true"
-    return await client.post("/api/system/prune/images", params=params)
+    params: dict = {
+        "env": await client.resolve_environment_id(environment_id),
+        "dangling": "true" if dangling else "false",
+    }
+    return await client.post("/api/prune/images", params=params)
 
 async def prune_networks(environment_id: int | None = None, ctx: Context = None) -> dict:
-    """Prune unused Docker networks."""
+    """⚠️ DESTRUCTIVE: Prune unused Docker networks."""
     client = ctx.request_context.lifespan_context["dockhand"]
-    return await client.post("/api/system/prune/networks", params={"env": await client.resolve_environment_id(environment_id)})
+    return await client.post("/api/prune/networks", params={"env": await client.resolve_environment_id(environment_id)})
 
 async def prune_volumes(environment_id: int | None = None, ctx: Context = None) -> dict:
-    """Prune unused Docker volumes."""
+    """⚠️ DESTRUCTIVE: Prune unused Docker volumes."""
     client = ctx.request_context.lifespan_context["dockhand"]
-    return await client.post("/api/system/prune/volumes", params={"env": await client.resolve_environment_id(environment_id)})
+    return await client.post("/api/prune/volumes", params={"env": await client.resolve_environment_id(environment_id)})
 
 async def prune_build_cache(
     environment_id: int | None = None,

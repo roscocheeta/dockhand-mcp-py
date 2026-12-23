@@ -20,7 +20,7 @@ async def test_prune_all(mock_client, mock_ctx):
     from dockhand_mcp.tools.system import prune_all
     
     with respx.mock:
-        route = respx.post("http://dockhand.test/api/system/prune/all?env=1").mock(return_value=Response(200, json={"SpaceReclaimed": 12345}))
+        route = respx.post("http://dockhand.test/api/prune/all?env=1").mock(return_value=Response(200, json={"SpaceReclaimed": 12345}))
         
         result = await prune_all(environment_id=1, ctx=mock_ctx)
         
@@ -31,7 +31,7 @@ async def test_prune_all(mock_client, mock_ctx):
 async def test_prune_containers(mock_client, mock_ctx):
     from dockhand_mcp.tools.system import prune_containers
     with respx.mock:
-        route = respx.post("http://dockhand.test/api/system/prune/containers?env=1").mock(return_value=Response(200, json={"ContainersDeleted": ["id1"]}))
+        route = respx.post("http://dockhand.test/api/prune/containers?env=1").mock(return_value=Response(200, json={"ContainersDeleted": ["id1"]}))
         result = await prune_containers(1, mock_ctx)
         assert route.called
         assert result["ContainersDeleted"] == ["id1"]
@@ -40,16 +40,21 @@ async def test_prune_containers(mock_client, mock_ctx):
 async def test_prune_images(mock_client, mock_ctx):
     from dockhand_mcp.tools.system import prune_images
     with respx.mock:
-        route = respx.post("http://dockhand.test/api/system/prune/images?env=1").mock(return_value=Response(200, json={"ImagesDeleted": ["id2"]}))
+        route = respx.post("http://dockhand.test/api/prune/images?env=1&dangling=true").mock(return_value=Response(200, json={"ImagesDeleted": ["id2"]}))
         result = await prune_images(1, mock_ctx)
         assert route.called
         assert result["ImagesDeleted"] == ["id2"]
+
+        route_all = respx.post("http://dockhand.test/api/prune/images?env=1&dangling=false").mock(return_value=Response(200, json={"ImagesDeleted": ["id2", "id3"]}))
+        res_all = await prune_images(1, mock_ctx, dangling=False)
+        assert route_all.called
+        assert len(res_all["ImagesDeleted"]) == 2
 
 @pytest.mark.asyncio
 async def test_prune_networks(mock_client, mock_ctx):
     from dockhand_mcp.tools.system import prune_networks
     with respx.mock:
-        route = respx.post("http://dockhand.test/api/system/prune/networks?env=1").mock(return_value=Response(200, json={"NetworksDeleted": ["id3"]}))
+        route = respx.post("http://dockhand.test/api/prune/networks?env=1").mock(return_value=Response(200, json={"NetworksDeleted": ["id3"]}))
         result = await prune_networks(1, mock_ctx)
         assert route.called
         assert result["NetworksDeleted"] == ["id3"]
@@ -58,7 +63,7 @@ async def test_prune_networks(mock_client, mock_ctx):
 async def test_prune_volumes(mock_client, mock_ctx):
     from dockhand_mcp.tools.system import prune_volumes
     with respx.mock:
-        route = respx.post("http://dockhand.test/api/system/prune/volumes?env=1").mock(return_value=Response(200, json={"VolumesDeleted": ["id4"]}))
+        route = respx.post("http://dockhand.test/api/prune/volumes?env=1").mock(return_value=Response(200, json={"VolumesDeleted": ["id4"]}))
         result = await prune_volumes(1, mock_ctx)
         assert route.called
         assert result["VolumesDeleted"] == ["id4"]
@@ -67,7 +72,7 @@ async def test_prune_volumes(mock_client, mock_ctx):
 async def test_prune_images_dangling(mock_client, mock_ctx):
     from dockhand_mcp.tools.system import prune_images
     with respx.mock:
-        route = respx.post('http://dockhand.test/api/system/prune/images?env=1&dangling=true').mock(
+        route = respx.post('http://dockhand.test/api/prune/images?env=1&dangling=true').mock(
             return_value=Response(200, json={'success': True})
         )
         

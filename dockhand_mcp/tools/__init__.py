@@ -31,8 +31,6 @@ from .backups import register_backup_tools
 _READ_ONLY_PREFIXES = ("get_", "list_", "inspect_")
 _READ_ONLY_EXACT = frozenset({
     "health_check",
-    "check_stack_env_collisions",
-    "validate_stack_env",
     "review_git_stack",
     "browse_dhi_catalog",
     "browse_backup_snapshot",
@@ -63,9 +61,9 @@ _DESTRUCTIVE_EXACT = frozenset({
     "update_stack_env_raw",
     "deploy_stack",
     "deploy_git_stack",
+    "deploy_git_repository",
     "sync_and_deploy_git_stack",
     "relocate_stack",
-    "trigger_git_webhook",
     "execute_batch_operation",
     "update_environment_build_cache_prune_settings",
     "trigger_environment_build_cache_prune",

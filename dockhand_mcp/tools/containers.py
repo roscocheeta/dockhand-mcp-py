@@ -704,7 +704,7 @@ async def delete_container_file(
     """Delete a file or directory inside a container."""
     client = ctx.request_context.lifespan_context["dockhand"]
     return await client.delete(
-        f"/api/containers/{encode_path(container_id)}/files",
+        f"/api/containers/{encode_path(container_id)}/files/delete",
         params={"env": await client.resolve_environment_id(environment_id), "path": path},
     )
 

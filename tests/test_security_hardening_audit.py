@@ -245,7 +245,7 @@ async def test_tool_hardening_containers_envs_stacks_git_audit_security(mock_ctx
         "run_schedule",
         "run_backup_config",
         "init_backup_destination",
-        "trigger_git_webhook",
+        "deploy_git_repository",
         "export_vulnerabilities",
     ):
         assert get_tool_annotations(tool_name).destructiveHint is True
