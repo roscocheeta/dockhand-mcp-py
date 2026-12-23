@@ -207,7 +207,7 @@ async def test_git_stack_list_deploy_sync_delete_and_cred_delete(mock_client):
         sync_route = respx.post("http://dockhand.test/api/git/stacks/1/sync").mock(
             return_value=Response(200, json={"synced": True})
         )
-        del_route = respx.delete("http://dockhand.test/api/git/stacks/1?force=true").mock(
+        del_route = respx.delete("http://dockhand.test/api/git/stacks/1").mock(
             return_value=Response(200, json={"deleted": True})
         )
         cred_del_route = respx.delete("http://dockhand.test/api/git/credentials/9").mock(
@@ -226,7 +226,7 @@ async def test_git_stack_list_deploy_sync_delete_and_cred_delete(mock_client):
         assert sync_route.called
         assert syn["synced"] is True
 
-        deleted = await delete_git_stack(stack_id=1, ctx=mock_ctx, force=True)
+        deleted = await delete_git_stack(stack_id=1, ctx=mock_ctx)
         assert del_route.called
         assert deleted["deleted"] is True
 
@@ -380,36 +380,22 @@ async def test_deploy_git_stack_redeploy_flags(mock_client):
         await deploy_git_stack(
             stack_id=10,
             ctx=mock_ctx,
-            pull=False,
-            respect_pull_policy=True,
-            build=True,
-            pull_base=True,
-            no_cache=True,
-            force_recreate=True,
+            expected_commit="deadbeef",
         )
         assert deploy_route.called
         req_body = json.loads(deploy_route.calls.last.request.content)
-        assert req_body["pull"] is False
-        assert req_body["respectPullPolicy"] is True
-        assert req_body["build"] is True
-        assert req_body["pullBase"] is True
-        assert req_body["noCache"] is True
-        assert req_body["forceRecreate"] is True
+        assert req_body == {"expectedCommit": "deadbeef"}
 
-        # Also verify sync_git_stack forwards the flags when deploy=True
+        # Also verify sync_git_stack forwards expected_commit when deploy=True
         await sync_git_stack(
             stack_id=10,
             ctx=mock_ctx,
             deploy=True,
-            respect_pull_policy=True,
-            pull_base=True,
-            no_cache=True,
+            expected_commit="123456",
         )
         assert sync_route.called
         sync_deploy_body = json.loads(deploy_route.calls.last.request.content)
-        assert sync_deploy_body["respectPullPolicy"] is True
-        assert sync_deploy_body["pullBase"] is True
-        assert sync_deploy_body["noCache"] is True
+        assert sync_deploy_body == {"expectedCommit": "123456"}
 @pytest.mark.asyncio
 async def test_convert_git_stack_to_local(mock_client):
     from dockhand_mcp.tools.git_stacks import convert_git_stack_to_local

@@ -3,6 +3,7 @@ Container management tools (Read-only for Phase 2b).
 """
 
 import json
+import re
 from typing import Any
 from mcp.server.fastmcp import FastMCP, Context
 from pydantic import StrictInt
@@ -151,6 +152,11 @@ async def inspect_container(
         return compact_container_inspect(data)
     return clean_container_inspect(data)
 
+_RFC3339_PREFIX_RE = re.compile(
+    r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})[ \t]+"
+)
+
+
 async def get_container_logs(
     environment_id: int | None = None,
     container_id: str = "",
@@ -162,14 +168,13 @@ async def get_container_logs(
     """
     Get stdout/stderr logs from a container.
     tail: Number of lines from the end (default 100, max 500).
+    timestamps: When False (default), strips leading RFC3339 timestamps added by Dockhand.
     """
     environment_id, container_id, ctx = _normalize_container_args(environment_id, container_id, ctx)
     tail = min(validate_positive_int(tail, "tail"), 500)
     client = ctx.request_context.lifespan_context["dockhand"]
     env_id = await client.resolve_environment_id(environment_id)
     params: dict[str, Any] = {"env": env_id, "tail": tail}
-    if timestamps:
-        params["timestamps"] = "true"
     if since is not None:
         epoch = parse_since_to_epoch(since)
         if epoch is not None:
@@ -182,6 +187,8 @@ async def get_container_logs(
     if data is None:
         return ""
     text = data["logs"] if isinstance(data, dict) and "logs" in data else (data if isinstance(data, str) else str(data))
+    if not timestamps and text:
+        text = "".join(_RFC3339_PREFIX_RE.sub("", line) for line in text.splitlines(keepends=True))
     text, truncated = truncate_utf8_bytes(text, _MAX_CONTAINER_LOG_BYTES)
     if truncated:
         return text + f"\n... [TRUNCATED AT {_MAX_CONTAINER_LOG_BYTES} BYTES]"
@@ -348,25 +355,22 @@ async def create_container(
 ) -> dict:
     """Create a new container."""
     client = ctx.request_context.lifespan_context["dockhand"]
-    body = {"name": name, "image": image}
+    body: dict[str, Any] = {"name": name, "image": image}
     if start_after_create:
         body["startAfterCreate"] = True
     if env:
-        body["Env"] = env
+        body["env"] = env
     if labels:
-        body["Labels"] = labels
-    host_config = {}
-    if restart_policy:
-        host_config["RestartPolicy"] = {"Name": restart_policy}
+        body["labels"] = labels
     if ports:
-        host_config["PortBindings"] = ports
+        body["ports"] = ports
     if volumes:
-        host_config["Binds"] = volumes
+        body["volumeBinds"] = volumes
+    if restart_policy:
+        body["restartPolicy"] = restart_policy
     if network_mode:
-        host_config["NetworkMode"] = network_mode
-    if host_config:
-        body["HostConfig"] = host_config
-        
+        body["networkMode"] = network_mode
+
     return await client.post("/api/containers", json=body, params={"env": await client.resolve_environment_id(environment_id)})
 
 

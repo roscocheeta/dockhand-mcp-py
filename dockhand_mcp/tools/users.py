@@ -15,9 +15,10 @@ def _compact_user(u: dict) -> dict:
     return {
         "Id": u.get("Id") or u.get("id"),
         "Username": u.get("Username") or u.get("username"),
-        "Role": u.get("Role") or u.get("role"),
-        "Created": u.get("Created") or u.get("created"),
-        "Active": u.get("Active") or u.get("active", True),
+        "Email": u.get("Email") or u.get("email"),
+        "DisplayName": u.get("DisplayName") or u.get("displayName"),
+        "IsAdmin": u.get("isAdmin", u.get("IsAdmin")),
+        "Active": u.get("isActive", u.get("Active", u.get("active", True))),
     }
 
 def _compact_token(t: dict) -> dict:
@@ -39,47 +40,61 @@ async def list_users(ctx: Context = None) -> list:
     return users
 
 async def create_user(
-    username: str, 
-    password: str, 
+    username: str,
+    password: str,
     ctx: Context = None,
-    role: str = "user"
+    email: str | None = None,
+    display_name: str | None = None,
 ) -> dict:
-    """
-    SECURITY WARNING: The password parameter is passed in plain text.
-    It will be visible in chat history and server logs. For production
-    credentials, please create the user via the Dockhand web UI instead.
-    
-    Create a new user in Dockhand.
+    """Create a new local user in Dockhand.
+
+    Note: Dockhand's POST /api/users ignores role assignments, and Free edition creates every
+    user as an Admin (`isAdmin: true`). Use assign_user_role on Enterprise for fine-grained RBAC.
+    ⚠️ SECURITY WARNING: The password parameter is passed in plain text and visible in chat history.
+    For production credentials, create users via the Dockhand web UI instead.
     """
     client = ctx.request_context.lifespan_context["dockhand"]
-    body = {
+    body: dict[str, Any] = {
         "username": username,
         "password": password,
-        "role": role
     }
+    if email is not None:
+        body["email"] = email
+    if display_name is not None:
+        body["displayName"] = display_name
     res = await client.post("/api/users", json=body)
     return redact_sensitive_dict(res)
 
 async def update_user(
-    user_id: int, 
+    user_id: int,
     ctx: Context = None,
     password: str | None = None,
-    role: str | None = None
+    email: str | None = None,
+    display_name: str | None = None,
+    is_admin: bool | None = None,
+    is_active: bool | None = None,
+    confirm_disable_auth: bool | None = None,
 ) -> dict:
-    """
-    SECURITY WARNING: The password parameter is passed in plain text.
-    It will be visible in chat history and server logs. For production
-    credentials, please update the user via the Dockhand web UI instead.
-    
-    Update an existing user.
+    """Update an existing user in Dockhand.
+
+    ⚠️ SECURITY WARNING: Passing password exposes it in plain text in chat history.
+    Demoting or deactivating the last admin requires confirm_disable_auth=True.
     """
     client = ctx.request_context.lifespan_context["dockhand"]
-    body = {}
-    if password:
+    body: dict[str, Any] = {}
+    if password is not None:
         body["password"] = password
-    if role:
-        body["role"] = role
-        
+    if email is not None:
+        body["email"] = email
+    if display_name is not None:
+        body["displayName"] = display_name
+    if is_admin is not None:
+        body["isAdmin"] = is_admin
+    if is_active is not None:
+        body["isActive"] = is_active
+    if confirm_disable_auth is not None:
+        body["confirmDisableAuth"] = confirm_disable_auth
+
     res = await client.put(f"/api/users/{encode_path(str(user_id))}", json=body)
     return redact_sensitive_dict(res)
 

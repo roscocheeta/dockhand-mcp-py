@@ -24,61 +24,60 @@ def _compact_registry(r: dict) -> dict:
     return compact
 
 
-async def list_registries(environment_id: int, ctx: Context = None) -> list:
-    """List all Docker registries configured in an environment."""
+async def list_registries(ctx: Context = None, environment_id: int | None = None) -> list:
+    """List all global Docker registries configured in Dockhand."""
+    if isinstance(ctx, int):
+        environment_id, ctx = ctx, environment_id  # type: ignore[assignment]
     client = ctx.request_context.lifespan_context["dockhand"]
-    registries = await client.get("/api/registries", params={"env": environment_id})
+    registries = await client.get("/api/registries")
     if isinstance(registries, list):
         return [_compact_registry(r) for r in registries]
     return registries
 
 async def create_registry(
-    environment_id: int,
     name: str,
-    registry_type: str,
     url: str,
     ctx: Context = None,
     username: str | None = None,
     password: str | None = None,
+    is_default: bool = False,
+    environment_id: int | None = None,
 ) -> dict:
-    """
-    ⚠️ SECURITY WARNING: The password parameter is passed in plain text.
-    It will be visible in chat history and server logs. For production
-    credentials, please create the registry via the Dockhand web UI instead.
-    
-    Create a new container registry connection.
-    registry_type is typically 'dockerhub', 'ghcr', 'gitlab', 'ecr', or 'custom'.
+    """Create a new global container registry connection.
+
+    ⚠️ SECURITY WARNING: Passing password exposes it in plain text in chat history.
+    For production credentials, create the registry via the Dockhand web UI instead.
     """
     client = ctx.request_context.lifespan_context["dockhand"]
-    body = {
+    body: dict = {
         "name": name,
-        "type": registry_type,
         "url": validate_http_url(url, "registry URL"),
+        "isDefault": is_default,
     }
     if username:
         body["username"] = username
     if password:
         body["password"] = password
-        
-    reg = await client.post("/api/registries", json=body, params={"env": environment_id})
+
+    reg = await client.post("/api/registries", json=body)
     return _compact_registry(reg)
 
 async def update_registry(
-    environment_id: int, 
-    registry_id: int, 
+    registry_id: int,
     ctx: Context = None,
     name: str | None = None,
     url: str | None = None,
     username: str | None = None,
     password: str | None = None,
+    environment_id: int | None = None,
 ) -> dict:
+    """Update an existing global registry connection.
+
+    ⚠️ SECURITY WARNING: Passing password exposes it in plain text in chat history.
+    For production credentials, update the registry via the Dockhand web UI instead.
     """
-    ⚠️ SECURITY WARNING: The password parameter is passed in plain text.
-    It will be visible in chat history and server logs. For production
-    credentials, please update the registry via the Dockhand web UI instead.
-    
-    Update an existing registry connection.
-    """
+    if isinstance(ctx, int):
+        environment_id, registry_id, ctx, name = registry_id, ctx, name, None  # type: ignore[assignment]
     client = ctx.request_context.lifespan_context["dockhand"]
     body = {}
     if name:
@@ -89,36 +88,51 @@ async def update_registry(
         body["username"] = username
     if password:
         body["password"] = password
-        
+
     reg = await client.put(
-        f"/api/registries/{encode_path(str(registry_id))}", 
-        json=body, 
-        params={"env": environment_id}
+        f"/api/registries/{encode_path(str(registry_id))}",
+        json=body,
     )
     return _compact_registry(reg) if isinstance(reg, dict) else reg
 
-async def delete_registry(environment_id: int, registry_id: int, ctx: Context = None) -> dict:
-    """Delete a Docker registry configuration."""
+async def delete_registry(
+    registry_id: int,
+    ctx: Context = None,
+    environment_id: int | None = None,
+) -> dict:
+    """⚠️ DESTRUCTIVE: Delete a global Docker registry configuration."""
+    if isinstance(ctx, int):
+        environment_id, registry_id, ctx = registry_id, ctx, environment_id  # type: ignore[assignment]
     client = ctx.request_context.lifespan_context["dockhand"]
     return await client.delete(
-        f"/api/registries/{encode_path(str(registry_id))}", 
-        params={"env": environment_id}
+        f"/api/registries/{encode_path(str(registry_id))}",
     )
 
-async def test_registry(environment_id: int | None = None, registry_id: int = 0, ctx: Context = None) -> dict:
-    """Test connection/authentication to a Docker registry."""
+async def test_registry(
+    registry_id: int,
+    ctx: Context = None,
+    environment_id: int | None = None,
+) -> dict:
+    """Test connection/authentication to a global Docker registry."""
+    if isinstance(ctx, int):
+        environment_id, registry_id, ctx = registry_id, ctx, environment_id  # type: ignore[assignment]
     client = ctx.request_context.lifespan_context["dockhand"]
     return await client.post(
         "/api/registries/test",
         json={"registryId": registry_id},
     )
 
-async def get_registry(environment_id: int, registry_id: int, ctx: Context = None) -> dict:
-    """Get details for a specific Docker registry."""
+async def get_registry(
+    registry_id: int,
+    ctx: Context = None,
+    environment_id: int | None = None,
+) -> dict:
+    """Get details for a specific global Docker registry."""
+    if isinstance(ctx, int):
+        environment_id, registry_id, ctx = registry_id, ctx, environment_id  # type: ignore[assignment]
     client = ctx.request_context.lifespan_context["dockhand"]
     reg = await client.get(
-        f"/api/registries/{encode_path(str(registry_id))}", 
-        params={"env": environment_id}
+        f"/api/registries/{encode_path(str(registry_id))}",
     )
     return _compact_registry(reg)
 

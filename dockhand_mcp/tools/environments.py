@@ -169,7 +169,7 @@ async def get_environment_update_check_settings(environment_id: int | None = Non
     return await client.get(f"/api/environments/{encode_path(str(resolved_id))}/update-check")
 
 async def update_environment_update_check_settings(
-    environment_id: int,
+    environment_id: int | None = None,
     ctx: Context = None,
     enabled: bool | None = None,
     cron: str | None = None,
@@ -180,6 +180,7 @@ async def update_environment_update_check_settings(
 ) -> dict:
     """Save the automatic image update-check schedule and minimum release age settings for an environment."""
     client = ctx.request_context.lifespan_context["dockhand"]
+    resolved_id = await client.resolve_environment_id(environment_id)
     body: dict = {}
     if enabled is not None:
         body["enabled"] = enabled
@@ -193,7 +194,7 @@ async def update_environment_update_check_settings(
         body["minimumReleaseAgeHours"] = minimum_release_age_hours
     if minimum_release_age_override is not None:
         body["minimumReleaseAgeOverride"] = minimum_release_age_override
-    return await client.post(f"/api/environments/{encode_path(str(environment_id))}/update-check", json=body)
+    return await client.post(f"/api/environments/{encode_path(str(resolved_id))}/update-check", json=body)
 
 async def get_environment_report(
     ctx: Context = None,
@@ -214,7 +215,7 @@ async def get_environment_report_settings(environment_id: int | None = None, ctx
     return await client.get(f"/api/environments/{encode_path(str(resolved_id))}/report")
 
 async def update_environment_report_settings(
-    environment_id: int,
+    environment_id: int | None = None,
     ctx: Context = None,
     enabled: bool | None = None,
     cron: str | None = None,
@@ -223,6 +224,7 @@ async def update_environment_report_settings(
 ) -> dict:
     """Save the scheduled state report configuration for an environment."""
     client = ctx.request_context.lifespan_context["dockhand"]
+    resolved_id = await client.resolve_environment_id(environment_id)
     body: dict = {}
     if enabled is not None:
         body["enabled"] = enabled
@@ -232,7 +234,7 @@ async def update_environment_report_settings(
         body["format"] = format
     if notification_id is not None:
         body["notificationId"] = notification_id
-    return await client.post(f"/api/environments/{encode_path(str(environment_id))}/report", json=body)
+    return await client.post(f"/api/environments/{encode_path(str(resolved_id))}/report", json=body)
 
 async def get_environment_build_cache_prune_settings(
     environment_id: int | None = None,

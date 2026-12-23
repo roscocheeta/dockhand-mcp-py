@@ -92,40 +92,20 @@ async def get_git_stack(stack_id: int | str, ctx: Context = None) -> dict:
 async def deploy_git_stack(
     stack_id: int | str,
     ctx: Context = None,
-    pull: bool | None = None,
-    respect_pull_policy: bool | None = None,
-    build: bool | None = None,
-    pull_base: bool | None = None,
-    no_cache: bool | None = None,
-    force_recreate: bool | None = None,
+    expected_commit: str | None = None,
 ) -> dict:
-    """Deploy a Git stack by numeric ID or stack name. Uses SSE streaming.
+    """⚠️ DESTRUCTIVE: Deploy a Git stack by numeric ID or stack name.
 
     Args:
         stack_id: Numeric ID or name of the Git stack.
         ctx: FastMCP Context.
-        pull: Pull latest images before deployment.
-        respect_pull_policy: Respect each service's individual pull_policy defined in compose.
-        build: Build images before starting containers.
-        pull_base: Refresh Dockerfile FROM base images before building (docker compose build --pull).
-        no_cache: Do not use cache when building images (docker compose build --no-cache).
-        force_recreate: Recreate containers even if unchanged.
+        expected_commit: Optional commit SHA guard; deploy fails if remote HEAD changed.
     """
     client = ctx.request_context.lifespan_context["dockhand"]
     resolved_id = await client.resolve_git_stack_id(stack_id)
     body: dict[str, Any] = {}
-    if pull is not None:
-        body["pull"] = bool(pull)
-    if respect_pull_policy is not None:
-        body["respectPullPolicy"] = bool(respect_pull_policy)
-    if build is not None:
-        body["build"] = bool(build)
-    if pull_base is not None:
-        body["pullBase"] = bool(pull_base)
-    if no_cache is not None:
-        body["noCache"] = bool(no_cache)
-    if force_recreate is not None:
-        body["forceRecreate"] = bool(force_recreate)
+    if expected_commit is not None:
+        body["expectedCommit"] = expected_commit
 
     return await client.post_sse(
         f"/api/git/stacks/{encode_path(str(resolved_id))}/deploy-stream",
@@ -136,12 +116,7 @@ async def sync_git_stack(
     stack_id: int | str,
     ctx: Context = None,
     deploy: bool = False,
-    pull: bool | None = None,
-    respect_pull_policy: bool | None = None,
-    build: bool | None = None,
-    pull_base: bool | None = None,
-    no_cache: bool | None = None,
-    force_recreate: bool | None = None,
+    expected_commit: str | None = None,
 ) -> dict:
     """Sync a Git stack with its remote repository by numeric ID or stack name.
 
@@ -149,12 +124,7 @@ async def sync_git_stack(
         stack_id: Numeric ID or name of the Git stack (e.g. 33 or 'radarr').
         ctx: FastMCP Context.
         deploy: If True, automatically deploys the stack after a successful sync.
-        pull: Pull latest images before deployment.
-        respect_pull_policy: Respect each service's individual pull_policy defined in compose.
-        build: Build images before starting containers.
-        pull_base: Refresh Dockerfile FROM base images before building.
-        no_cache: Do not use cache when building images.
-        force_recreate: Recreate containers even if unchanged.
+        expected_commit: Optional commit SHA guard forwarded to deploy when deploy=True.
     """
     client = ctx.request_context.lifespan_context["dockhand"]
     resolved_id = await client.resolve_git_stack_id(stack_id)
@@ -173,12 +143,7 @@ async def sync_git_stack(
     deploy_res = await deploy_git_stack(
         stack_id=resolved_id,
         ctx=ctx,
-        pull=pull,
-        respect_pull_policy=respect_pull_policy,
-        build=build,
-        pull_base=pull_base,
-        no_cache=no_cache,
-        force_recreate=force_recreate,
+        expected_commit=expected_commit,
     )
     return {
         "sync": compact_sync,
@@ -189,24 +154,14 @@ async def sync_git_stack(
 async def sync_and_deploy_git_stack(
     stack_id: int | str,
     ctx: Context = None,
-    pull: bool | None = None,
-    respect_pull_policy: bool | None = None,
-    build: bool | None = None,
-    pull_base: bool | None = None,
-    no_cache: bool | None = None,
-    force_recreate: bool | None = None,
+    expected_commit: str | None = None,
 ) -> dict:
-    """Atomically sync a Git stack by numeric ID or name with its remote repository and immediately deploy it."""
+    """⚠️ DESTRUCTIVE: Atomically sync a Git stack by numeric ID or name with its remote repository and deploy it."""
     return await sync_git_stack(
         stack_id=stack_id,
         ctx=ctx,
         deploy=True,
-        pull=pull,
-        respect_pull_policy=respect_pull_policy,
-        build=build,
-        pull_base=pull_base,
-        no_cache=no_cache,
-        force_recreate=force_recreate,
+        expected_commit=expected_commit,
     )
 
 async def create_git_stack(
@@ -289,13 +244,11 @@ async def update_git_stack(stack_id: int | str, ctx: Context = None, branch: str
     data = await client.put(f"/api/git/stacks/{encode_path(str(resolved_id))}", json=body)
     return redact_sensitive_dict(data)
 
-async def delete_git_stack(stack_id: int | str, ctx: Context = None, force: bool = False) -> dict:
-    """Delete a Git stack by numeric ID or stack name."""
+async def delete_git_stack(stack_id: int | str, ctx: Context = None) -> dict:
+    """⚠️ DESTRUCTIVE: Delete a Git stack by numeric ID or stack name."""
     client = ctx.request_context.lifespan_context["dockhand"]
     resolved_id = await client.resolve_git_stack_id(stack_id)
-    params = {}
-    if force: params["force"] = "true"
-    return await client.delete(f"/api/git/stacks/{encode_path(str(resolved_id))}", params=params)
+    return await client.delete(f"/api/git/stacks/{encode_path(str(resolved_id))}")
 
 
 async def convert_git_stack_to_local(

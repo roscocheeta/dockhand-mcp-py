@@ -27,10 +27,13 @@ async def list_notifications(ctx: Context = None) -> list:
     return redact_sensitive_dict(data)
 
 async def create_notification(name: str, webhook_url: str, ctx: Context = None) -> dict:
-    """Create a new notification webhook."""
+    """Create a new Apprise notification webhook."""
     webhook_url = validate_http_url(webhook_url, label="webhook_url")
     client = ctx.request_context.lifespan_context["dockhand"]
-    data = await client.post("/api/notifications", json={"name": name, "url": webhook_url})
+    data = await client.post(
+        "/api/notifications",
+        json={"type": "apprise", "name": name, "config": {"urls": [webhook_url]}},
+    )
     return redact_sensitive_dict(data)
 
 async def list_schedules(ctx: Context = None) -> list:
@@ -43,10 +46,11 @@ async def list_templates(ctx: Context = None) -> list:
     client = ctx.request_context.lifespan_context["dockhand"]
     return await client.get("/api/templates")
 
-async def list_labels(environment_id: int, ctx: Context = None) -> list:
+async def list_labels(environment_id: int | None = None, ctx: Context = None) -> list:
     """List all unique container labels in the environment."""
     client = ctx.request_context.lifespan_context["dockhand"]
-    return await client.get("/api/labels", params={"env": environment_id})
+    env_id = await client.resolve_environment_id(environment_id)
+    return await client.get("/api/labels", params={"env": env_id})
 
 async def get_preferences(ctx: Context = None) -> dict:
     """Get user preferences."""
@@ -70,21 +74,36 @@ async def list_config_sets(ctx: Context = None) -> list:
     data = await client.get("/api/config-sets")
     return redact_sensitive_dict(data)
 
-async def get_auto_update(environment_id: int, container_id: str, ctx: Context = None) -> dict:
+async def get_auto_update(
+    container_id: str,
+    ctx: Context = None,
+    environment_id: int | None = None,
+) -> dict:
     """Check the auto-update policy for a container."""
+    if isinstance(container_id, int):
+        environment_id, container_id, ctx = container_id, str(ctx), environment_id
     client = ctx.request_context.lifespan_context["dockhand"]
+    env_id = await client.resolve_environment_id(environment_id)
     return await client.get(
-        f"/api/auto-update/{encode_path(container_id)}", 
-        params={"env": environment_id}
+        f"/api/auto-update/{encode_path(container_id)}",
+        params={"env": env_id},
     )
 
-async def set_auto_update(environment_id: int, container_id: str, enabled: bool, ctx: Context = None) -> dict:
+async def set_auto_update(
+    container_id: str,
+    enabled: bool,
+    ctx: Context = None,
+    environment_id: int | None = None,
+) -> dict:
     """Set the auto-update policy for a container."""
+    if isinstance(container_id, int):
+        environment_id, container_id, enabled, ctx = container_id, str(enabled), bool(ctx), environment_id
     client = ctx.request_context.lifespan_context["dockhand"]
+    env_id = await client.resolve_environment_id(environment_id)
     return await client.post(
-        f"/api/auto-update/{encode_path(container_id)}", 
+        f"/api/auto-update/{encode_path(container_id)}",
         json={"enabled": enabled},
-        params={"env": environment_id}
+        params={"env": env_id},
     )
 
 async def get_notification(notification_id: int, ctx: Context = None) -> dict:
@@ -255,7 +274,8 @@ async def execute_batch_operation(
         remove_volumes: Remove associated volumes when removing containers/stacks (default False).
     """
     client = ctx.request_context.lifespan_context["dockhand"]
-    params = {"env": environment_id} if environment_id is not None else None
+    env_id = await client.resolve_environment_id(environment_id)
+    params = {"env": env_id}
 
     normalized_items: list[dict[str, Any]] = []
     for item in items:

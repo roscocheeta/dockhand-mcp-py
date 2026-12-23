@@ -96,7 +96,6 @@ async def create_stack(
     secret_provider_id: int | None = None,
     respect_pull_policy: bool | None = None,
     pull_base: bool | None = None,
-    no_cache: bool | None = None,
 ) -> dict:
     """Create a new internal Docker Compose stack from a raw YAML string.
 
@@ -136,8 +135,6 @@ async def create_stack(
         body["respectPullPolicy"] = bool(respect_pull_policy)
     if pull_base is not None:
         body["pullBase"] = bool(pull_base)
-    if no_cache is not None:
-        body["noCache"] = bool(no_cache)
 
     return await client.post_sse("/api/stacks", json=body, params={"env": await client.resolve_environment_id(environment_id)})
 
@@ -170,7 +167,6 @@ async def update_stack_compose(
     force_recreate: bool | None = None,
     respect_pull_policy: bool | None = None,
     pull_base: bool | None = None,
-    no_cache: bool | None = None,
 ) -> dict:
     """Update the compose file content for a stack. Optionally redeploy after update."""
     if isinstance(name, int):
@@ -187,8 +183,6 @@ async def update_stack_compose(
         body["respectPullPolicy"] = bool(respect_pull_policy)
     if pull_base is not None:
         body["pullBase"] = bool(pull_base)
-    if no_cache is not None:
-        body["noCache"] = bool(no_cache)
     if restart:
         body["restart"] = True
         return await client.put_sse(
@@ -257,15 +251,14 @@ async def update_stack_env_raw(
     return redact_sensitive_dict(data)
 
 async def deploy_stack(
-    name: str, 
+    name: str,
     ctx: Context = None,
-    environment_id: int | None = None, 
+    environment_id: int | None = None,
     pull: bool = True,
     build: bool = False,
     force_recreate: bool = False,
     respect_pull_policy: bool = False,
     pull_base: bool = False,
-    no_cache: bool = False,
 ) -> dict:
     """Deploy or update a stack (Docker Compose up).
 
@@ -278,7 +271,6 @@ async def deploy_stack(
         force_recreate: Recreate containers even if configuration and image haven't changed (default: False).
         respect_pull_policy: Respect each service's individual pull_policy defined in compose (default: False).
         pull_base: Refresh Dockerfile FROM base images before building (docker compose build --pull, default: False).
-        no_cache: Do not use cache when building images (docker compose build --no-cache, default: False).
     """
     name, ctx, environment_id = _normalize_stack_args(name, ctx, environment_id)
     client = ctx.request_context.lifespan_context["dockhand"]
@@ -291,8 +283,6 @@ async def deploy_stack(
         body["respectPullPolicy"] = True
     if pull_base:
         body["pullBase"] = True
-    if no_cache:
-        body["noCache"] = True
 
     return await client.post_sse(
         f"/api/stacks/{encode_path(name)}/deploy", 
@@ -377,8 +367,8 @@ async def update_stack_env(
     ctx: Context = None,
     environment_id: int | None = None,
 ) -> dict:
-    """
-    Update stack environment variables with structured merge/replace.
+    """Replace the stack's DB-stored environment variables (masked '***' values on existing secrets are preserved).
+
     ⚠️ SECURITY WARNING: Passing secret env_vars exposes them in plain text within your chat history.
     """
     if isinstance(name, int):
@@ -386,8 +376,8 @@ async def update_stack_env(
     client = ctx.request_context.lifespan_context["dockhand"]
     data = await client.put(
         f"/api/stacks/{encode_path(name)}/env",
-        json={"envVars": env_vars},
-        params={"env": await client.resolve_environment_id(environment_id)}
+        json={"variables": env_vars},
+        params={"env": await client.resolve_environment_id(environment_id)},
     )
     return redact_sensitive_dict(data)
 
@@ -463,18 +453,21 @@ async def adopt_stack(
 
 async def relocate_stack(
     name: str,
-    new_path: str,
+    old_dir: str,
+    new_compose_path: str,
     ctx: Context = None,
+    new_env_path: str | None = None,
     environment_id: int | None = None,
 ) -> dict:
-    """Relocate a stack to a new path on the host."""
-    if isinstance(name, int):
-        environment_id, name, new_path, ctx = name, str(new_path), str(ctx), environment_id
+    """⚠️ DESTRUCTIVE: Relocate stack files from old_dir to new_compose_path (and optional new_env_path)."""
     client = ctx.request_context.lifespan_context["dockhand"]
+    body: dict[str, Any] = {"oldDir": old_dir, "newComposePath": new_compose_path}
+    if new_env_path is not None:
+        body["newEnvPath"] = new_env_path
     return await client.post(
         f"/api/stacks/{encode_path(name)}/relocate",
-        json={"newPath": new_path},
-        params={"env": await client.resolve_environment_id(environment_id)}
+        json=body,
+        params={"env": await client.resolve_environment_id(environment_id)},
     )
 
 async def get_stack_deploy_history(name: str, ctx: Context = None, environment_id: int | None = None) -> dict:

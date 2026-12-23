@@ -493,7 +493,12 @@ async def test_exact_request_bodies_kill_key_rename_mutants(mock_ctx):
         # git_credentials.py: 20
         r_gcred = router.post("/api/git/credentials").respond(200, json={"id": 1})
         await create_git_credential(name="gh", username="ross", password="pw", ctx=mock_ctx)
-        assert json.loads(r_gcred.calls.last.request.content) == {"name": "gh", "username": "ross", "password": "pw"}
+        assert json.loads(r_gcred.calls.last.request.content) == {
+            "name": "gh",
+            "authType": "password",
+            "username": "ross",
+            "password": "pw",
+        }
 
         # git_repositories.py: 39
         r_grepo = router.post("/api/git/repositories").respond(200, json={"id": 1})
@@ -512,7 +517,11 @@ async def test_exact_request_bodies_kill_key_rename_mutants(mock_ctx):
         # misc.py: 33, 187, 212
         r_notif = router.post("/api/notifications").respond(200, json={"id": 1})
         await create_notification(name="alerts", webhook_url="https://hooks.example.com/a", ctx=mock_ctx)
-        assert json.loads(r_notif.calls.last.request.content) == {"name": "alerts", "url": "https://hooks.example.com/a"}
+        assert json.loads(r_notif.calls.last.request.content) == {
+            "type": "apprise",
+            "name": "alerts",
+            "config": {"urls": ["https://hooks.example.com/a"]},
+        }
 
         r_tord = router.post("/api/preferences/tag-order").respond(200, json={"order": ["a", "b"]})
         await set_tag_order(order=["a", "b"], ctx=mock_ctx)
@@ -529,9 +538,7 @@ async def test_exact_request_bodies_kill_key_rename_mutants(mock_ctx):
         # registries.py: 59, 61
         r_reg = router.post("/api/registries").respond(200, json={"id": 1})
         await create_registry(
-            environment_id=1,
             name="ghcr",
-            registry_type="ghcr",
             url="https://ghcr.io",
             username="u1",
             password="p1",
@@ -539,8 +546,8 @@ async def test_exact_request_bodies_kill_key_rename_mutants(mock_ctx):
         )
         assert json.loads(r_reg.calls.last.request.content) == {
             "name": "ghcr",
-            "type": "ghcr",
             "url": "https://ghcr.io",
+            "isDefault": False,
             "username": "u1",
             "password": "p1",
         }
@@ -739,7 +746,7 @@ async def test_planted_response_secrets_kill_redaction_mutants(mock_ctx):
         router.put("/api/users/9").respond(
             200, json={"id": 9, "username": "alice", "password": "usr_84"}
         )
-        res_u84 = await update_user(user_id=9, role="admin", ctx=mock_ctx)
+        res_u84 = await update_user(user_id=9, is_admin=True, ctx=mock_ctx)
         assert "usr_84" not in json.dumps(res_u84)
 
         # volumes.py: 86, 107

@@ -120,6 +120,33 @@ async def test_git_repos_non_list_and_credential_private_key(mock_client):
             ctx=mock_ctx,
             private_key="-----BEGIN KEY-----",
         )
-        assert json.loads(cred_route.calls.last.request.content)["privateKey"] == "-----BEGIN KEY-----"
+        sent_cred = json.loads(cred_route.calls.last.request.content)
+        assert sent_cred["authType"] == "ssh"
+        assert sent_cred["sshPrivateKey"] == "-----BEGIN KEY-----"
         assert res["privateKey"] == "***REDACTED***"
+
+        # auth_type='none' + ssh_passphrase + update_git_credential all fields
+        from dockhand_mcp.tools.git_credentials import update_git_credential
+        await create_git_credential(name="anon-cred", ctx=mock_ctx, ssh_passphrase="pph")
+        sent_anon = json.loads(cred_route.calls.last.request.content)
+        assert sent_anon["authType"] == "none"
+        assert sent_anon["sshPassphrase"] == "pph"
+
+        upd_route = respx.put("http://dockhand.test/api/git/credentials/9").mock(
+            return_value=Response(200, json={"id": 9, "name": "updated"})
+        )
+        await update_git_credential(
+            credential_id=9,
+            ctx=mock_ctx,
+            name="updated",
+            username="git2",
+            password="pw2",
+            private_key="-----BEGIN KEY-----",
+            ssh_passphrase="pph2",
+            auth_type="ssh",
+        )
+        sent_upd = json.loads(upd_route.calls.last.request.content)
+        assert sent_upd["authType"] == "ssh"
+        assert sent_upd["sshPrivateKey"] == "-----BEGIN KEY-----"
+        assert sent_upd["sshPassphrase"] == "pph2"
 

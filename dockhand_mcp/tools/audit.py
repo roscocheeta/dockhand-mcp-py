@@ -35,7 +35,7 @@ async def get_audit_log(
     client = ctx.request_context.lifespan_context["dockhand"]
     params = {"limit": limit, "offset": offset}
     if environment_id is not None:
-        params["env"] = environment_id
+        params["environmentId"] = environment_id
     if username:
         params["username"] = username
     if action:
@@ -44,10 +44,8 @@ async def get_audit_log(
     logs = await client.get("/api/audit", params=params)
     if isinstance(logs, list):
         return [_compact_audit(l) for l in logs]
-    elif isinstance(logs, dict) and "data" in logs:
-        data = logs["data"]
-        if isinstance(data, list):
-            logs["data"] = [_compact_audit(l) for l in data]
+    elif isinstance(logs, dict) and isinstance(logs.get("logs"), list):
+        logs["logs"] = [_compact_audit(l) for l in logs["logs"]]
         return logs
     return logs
 
