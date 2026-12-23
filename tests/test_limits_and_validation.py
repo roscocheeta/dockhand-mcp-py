@@ -83,7 +83,7 @@ class TestLimitsAndValidation:
     async def test_get_stack_deploy_log_limits(self, mock_client, mock_ctx):
         with respx.mock:
             long_log = "step log line\n" * 1500  # ~21KB
-            respx.get("http://dockhand.test/api/stacks/my-stack/deploys/101/log?env=1").mock(
+            respx.get("http://dockhand.test/api/stacks/my-stack/deploys/101/log").mock(
                 return_value=Response(200, json={"log": long_log})
             )
 
@@ -92,7 +92,7 @@ class TestLimitsAndValidation:
             assert "[TRUNCATED AT 100 BYTES]" in res["log"]
 
             # Test with string response from API
-            respx.get("http://dockhand.test/api/stacks/string-stack/deploys/102/log?env=1").mock(
+            respx.get("http://dockhand.test/api/stacks/string-stack/deploys/102/log").mock(
                 return_value=Response(200, text=long_log)
             )
             res_str = await get_stack_deploy_log(1, "string-stack", 102, mock_ctx, max_bytes=80)

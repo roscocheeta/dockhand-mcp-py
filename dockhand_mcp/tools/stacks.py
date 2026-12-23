@@ -493,7 +493,6 @@ async def get_stack_deploy_log(
     client = ctx.request_context.lifespan_context["dockhand"]
     data = await client.get(
         f"/api/stacks/{encode_path(name)}/deploys/{encode_path(str(run_id))}/log",
-        params={"env": await client.resolve_environment_id(environment_id)}
     )
     if isinstance(data, dict):
         data = dict(data)

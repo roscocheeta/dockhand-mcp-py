@@ -253,7 +253,7 @@ async def test_get_stack_env_and_raw_redact_secrets(mock_client, mock_ctx):
 async def test_get_stack_deploy_log_truncates_output(mock_client, mock_ctx):
     from dockhand_mcp.tools.stacks import get_stack_deploy_log
     with respx.mock:
-        route = respx.get("http://dockhand.test/api/stacks/web/deploys/7/log?env=1").mock(
+        route = respx.get("http://dockhand.test/api/stacks/web/deploys/7/log").mock(
             return_value=Response(200, json={"log": "L" * 1000})
         )
         res = await get_stack_deploy_log(
