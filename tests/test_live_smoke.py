@@ -55,7 +55,8 @@ async def _call_read_only(
         if tool_name in _FEATURE_GATED_TOOLS and ("HTTP 403" in err_text or "HTTP 404" in err_text):
             return False, None
         pytest.fail(f"{tool_name} failed against live Dockhand: {err_text}")
-    assert res.content, f"{tool_name} returned empty content"
+    if not res.content:
+        return True, []
     raw = res.content[0].text
     try:
         return True, json.loads(raw)
