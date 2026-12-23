@@ -7,6 +7,7 @@ All logging goes to stderr to avoid corrupting the JSON-RPC stream on stdout.
 
 import json
 import logging
+import math
 import os
 import sys
 from contextlib import asynccontextmanager
@@ -36,12 +37,13 @@ logger = logging.getLogger("dockhand_mcp")
 
 def _get_config() -> dict[str, Any]:
     """Read required configuration from environment variables."""
-    url = os.environ.get("DOCKHAND_URL", "").strip()
+    url = os.environ.get("DOCKHAND_URL", "").strip() or os.environ.get("DOCKHAND_BASE_URL", "").strip()
     api_token = os.environ.get("DOCKHAND_API_TOKEN", "").strip()
     username = os.environ.get("DOCKHAND_USERNAME", "").strip()
     password = os.environ.get("DOCKHAND_PASSWORD", "")
     verify_ssl = os.environ.get("DOCKHAND_VERIFY_SSL", "true").strip().lower() not in ("false", "0", "no")
     read_only = os.environ.get("DOCKHAND_READ_ONLY", "false").strip().lower() in ("true", "1", "yes")
+    timeout_raw = os.environ.get("DOCKHAND_TIMEOUT", "").strip()
 
     missing = []
     if not url:
@@ -67,6 +69,17 @@ def _get_config() -> dict[str, Any]:
         )
         sys.exit(1)
 
+    timeout = 30.0
+    if timeout_raw:
+        try:
+            timeout = float(timeout_raw)
+        except ValueError:
+            logger.error("Invalid DOCKHAND_TIMEOUT '%s': must be a positive number.", timeout_raw)
+            sys.exit(1)
+        if not math.isfinite(timeout) or timeout <= 0:
+            logger.error("Invalid DOCKHAND_TIMEOUT '%s': must be a finite positive number.", timeout_raw)
+            sys.exit(1)
+
     if not verify_ssl:
         logger.warning(
             "SSL certificate verification is DISABLED (DOCKHAND_VERIFY_SSL=false). "
@@ -81,6 +94,7 @@ def _get_config() -> dict[str, Any]:
         "api_token": api_token,
         "verify_ssl": verify_ssl,
         "read_only": read_only,
+        "timeout": timeout,
     }
 
 
@@ -103,6 +117,7 @@ async def lifespan(server: FastMCP) -> AsyncIterator[dict[str, Any]]:
         verify_ssl=config["verify_ssl"],
         api_token=config["api_token"],
         read_only=config["read_only"],
+        timeout=config["timeout"],
     )
     logger.info(
         "Dockhand MCP server starting — target: %s (SSL verify: %s, read-only: %s, auth: %s)",

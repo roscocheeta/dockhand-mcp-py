@@ -69,11 +69,11 @@ Before submitting any Pull Request or committing changes, run the following veri
 
 | Step | Command | Standard |
 | :--- | :--- | :--- |
-| **Test Suite & Coverage** | `uv run --no-sync pytest --cov=dockhand_mcp --cov-report=term-missing` | 100% pass rate; maintain **100% line coverage** across all modules (enforced via `fail_under = 100`). |
+| **Test Suite & Coverage** | `uv run --no-sync pytest --cov=dockhand_mcp --cov-report=term-missing` | 100% pass rate; maintain **100% line coverage** (0 missed statements) and **>= 98% combined line+branch coverage** (`branch = true`, `fail_under = 98` in `pyproject.toml`). |
 | **Dependency Security Audit** | `uv export --locked --no-dev --no-hashes --no-emit-project -o req.txt && uv tool run pip-audit -r req.txt` | Zero known vulnerabilities (moderate+ severity). |
 | **Static Application Security (SAST)** | `uv tool run bandit -r dockhand_mcp -ll` | Zero medium or high severity security findings. |
 | **Build & Packaging Verification** | `uv build` | Successfully builds `.tar.gz` sdist and `.whl` wheel without hatchling errors. |
-| **Syntax & Type Validation** | `uv run --no-sync python -m py_compile dockhand_mcp/**/*.py` | Zero syntax or indentation errors. |
+| **Syntax & Type Validation** | `uv run --no-sync python -m compileall -q dockhand_mcp` | Zero syntax or indentation errors across all top-level and nested modules. |
 | **Local AI Review (Optional/Pre-PR)** | `coderabbit review --agent --base dev` | Address any critical or major findings before pushing/opening PRs. |
 
 > [!IMPORTANT]
@@ -123,7 +123,10 @@ All code, tool implementations, and refactors must uphold these non-negotiable i
 
 ## 4. Testing Protocols & Hygiene
 
-- **Mandatory 100% Coverage on All Changes**: Every code change, bug fix, refactor, or enhancement **must** include new or revised unit/contract tests in `tests/` so that `dockhand_mcp` stays at **100% line coverage (0 missed statements)**, enforced automatically by `fail_under = 100` in `pyproject.toml` and CI. Do not suppress coverage with `# pragma: no cover` on reachable runtime logic (only `if __name__ == "__main__":` is excluded via `pyproject.toml`).
+- **Mandatory Line & Branch Coverage**: Every code change, bug fix, refactor, or enhancement **must** include new or revised unit/contract tests in `tests/` so that `dockhand_mcp` stays at **100% line coverage (0 missed statements)** and **>= 98% combined line+branch coverage** (`branch = true`, `fail_under = 98` in `pyproject.toml`). Do not suppress coverage with `# pragma: no cover` on reachable runtime logic (only `if __name__ == "__main__":` is excluded via `pyproject.toml`).
+- **Real-Process Stdio E2E Tests (`tests/e2e/`)**: `tests/e2e/test_stdio_e2e.py` spawns `python -m dockhand_mcp.server` over real stdio against the loopback ASGI `FakeDockhandServer` (`tests/e2e/fake_dockhand.py`) with golden fixtures in `tests/fixtures/dockhand/`. It verifies JSON-RPC framing, UTF-8 handling, cookie rotation, Bearer token auth, `DOCKHAND_READ_ONLY`, `DOCKHAND_VERIFY_SSL` over self-signed TLS, `DOCKHAND_BASE_URL`/`DOCKHAND_TIMEOUT`, and non-zero startup failure with empty stdout. Run directly with `uv run --no-sync pytest tests/e2e/`.
+- **Opt-In Live Smoke Tests (`tests/test_live_smoke.py`)**: Skipped by default unless `DOCKHAND_LIVE_URL` is set. Strictly **read-only**—never send mutating requests against a real Dockhand instance. Run with `DOCKHAND_LIVE_URL=... DOCKHAND_LIVE_API_TOKEN=... uv run --no-sync pytest tests/test_live_smoke.py`.
+- **Mutation Testing**: On Windows, POSIX `fork()`-based tools like `mutmut` are unsupported; use subprocess-based AST mutation checks against `dockhand_mcp/client.py`, `dockhand_mcp/utils.py`, and `dockhand_mcp/tools/` (and keep `tests/test_mutation_hardening.py` updated whenever adding tools or request/redaction paths).
 - **Upstream Mocking**: Never rely on a live Dockhand instance during automated testing. All HTTP interactions must be mocked using `respx.mock` and `httpx.Response`.
 - **SSE Stream Testing**: Server-Sent Events endpoints (`/deploy-stream`, `/check-updates`) must be tested with `Content-Type: text/event-stream` and valid `data: {...}\n\n` payloads to verify `post_sse` and `_parse_sse_response`.
 - **Backward-Compatible Parameter Swapping**: When modifying tool parameter orders or adding optional defaults, maintain legacy positional argument compatibility using explicit type checks (`isinstance(first_arg, int)` or `_normalize_container_args`). **NEVER** use `*args` or `**kwargs` in FastMCP-registered tool signatures—FastMCP exposes variadic parameters as required schema fields (`args`), breaking MCP client calls.

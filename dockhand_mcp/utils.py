@@ -146,12 +146,23 @@ def filter_labels(labels: dict | None) -> dict | None:
     }
 
 
-# Patterns that indicate a secret value in environment variable keys
-_SECRET_KEY_PATTERNS = (
-    "PASSWORD", "SECRET", "TOKEN", "KEY", "API_KEY", "APIKEY",
-    "PRIVATE", "CREDENTIAL", "AUTH", "PASS", "PWD",
-    "CONNECTION_STRING", "CONN_STR", "DSN",
+# Unambiguous secret substrings in environment variable keys
+_SECRET_KEY_SUBSTRINGS = (
+    "PASSWORD", "PASSWD", "PASSPHRASE", "SECRET", "TOKEN",
+    "CREDENTIAL", "APIKEY", "PRIVATE_KEY", "PRIVATEKEY",
+    "ACCESSKEY", "TLSKEY", "SSHKEY", "AGEKEY", "ACCOUNTKEY",
+    "SIGNINGKEY", "ENCRYPTIONKEY", "CLIENTKEY", "SECRETKEY",
+    "CONNECTION_STRING", "CONN_STR", "REQUIREPASS",
 )
+
+# Short/ambiguous secret words that must match as whole tokens (not substrings
+# of words like MONKEY, KEYBOARD, KEYCLOAK, AUTHOR, BYPASS, COMPASS, PATH).
+_SECRET_KEY_TOKENS = frozenset({
+    "KEY", "AUTH", "PASS", "PWD", "PAT", "DSN", "PRIVATE",
+})
+
+_CAMEL_BOUNDARY_RE = re.compile(r"([a-z0-9])([A-Z])")
+_KEY_TOKEN_SPLIT_RE = re.compile(r"[^A-Z0-9]+")
 
 # Dict field names (lowercased) that should never be treated as secret values
 _NON_SECRET_DICT_KEYS = {
@@ -195,7 +206,9 @@ def is_sensitive_dict_key(key: str) -> bool:
         return False
     if k_lower in ("pass", "pwd") or k_lower.endswith(("_pass", "-pass", "_pwd", "-pwd")):
         return True
-    return any(pat in k_lower for pat in _SENSITIVE_DICT_FIELD_PATTERNS)
+    if any(pat in k_lower for pat in _SENSITIVE_DICT_FIELD_PATTERNS):
+        return True
+    return is_secret_key(str(key))
 
 
 def is_sensitive_file_path(file_path: str) -> bool:
@@ -212,10 +225,11 @@ def is_secret_key(key: str) -> bool:
     """Return True if an environment variable key matches known secret patterns."""
     if not key or not isinstance(key, str):
         return False
-    key_upper = key.strip().upper()
-    if key_upper == "PAT" or key_upper.endswith("_PAT"):
+    normalized = _CAMEL_BOUNDARY_RE.sub(r"\1_\2", key.strip()).upper()
+    if any(pattern in normalized for pattern in _SECRET_KEY_SUBSTRINGS):
         return True
-    return any(pattern in key_upper for pattern in _SECRET_KEY_PATTERNS)
+    tokens = _KEY_TOKEN_SPLIT_RE.split(normalized)
+    return any(tok in _SECRET_KEY_TOKENS for tok in tokens)
 
 
 def redact_env_secrets(env_list: list | None) -> list | None:
@@ -257,6 +271,26 @@ _YAML_BLOCK_SCALAR_RE = re.compile(r"^[|>][+-]?\d*$")
 _PEM_BEGIN_RE = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
 _PEM_END_RE = re.compile(r"-----END [A-Z0-9 ]*PRIVATE KEY-----")
 _INLINE_URL_RE = re.compile(r"(?:rest:)?[a-zA-Z][a-zA-Z0-9+.-]*://[^\s\"'<>]+")
+_INLINE_AUTH_HEADER_RE = re.compile(
+    r"(?i)\b(Authorization(?:\s+header)?[ \t]*:[ \t]*(?:(?:Bearer|Basic|Token|ApiKey)[ \t]+)?)([^\s\"',;]+)"
+)
+_INLINE_BEARER_RE = re.compile(r"(?i)\b(Bearer)([ \t]+)([^\s\"',;]+)")
+_SECRET_CLI_FLAGS = frozenset({
+    "--password", "--passwd", "--passphrase", "--requirepass",
+    "--secret", "--token", "--api-key", "--api_key", "--apikey",
+    "--access-token", "--auth-token", "--client-secret", "--private-key",
+    "--db-password", "--redis-password", "--smtp-password", "--webhook-secret",
+})
+_INLINE_CLI_FLAG_RE = re.compile(
+    r"(?i)(--(?:password|passwd|passphrase|requirepass|secret|token|"
+    r"api-key|api_key|apikey|access-token|auth-token|client-secret|"
+    r"private-key|db-password|redis-password|smtp-password|webhook-secret))"
+    r"(=|[ \t]+)(\"(?:\\.|[^\"\\])*\"|'(?:''|[^'])*'|[^\s)\]}]+)"
+)
+_INLINE_KV_RE = re.compile(
+    r"(?<![A-Za-z0-9_.-])([A-Za-z_][A-Za-z0-9_.-]*)=("
+    r"\"(?:\\.|[^\"\\])*\"|'(?:''|[^'])*'|[^\s)\]}]+)"
+)
 
 
 def _redact_inline_urls(text: str) -> str:
@@ -264,6 +298,60 @@ def _redact_inline_urls(text: str) -> str:
     if "://" not in text:
         return text
     return _INLINE_URL_RE.sub(lambda m: redact_url_credentials(m.group(0)), text)
+
+
+def _redact_inline_secrets(text: str) -> str:
+    """Redact mid-line KEY=VAL secrets, Bearer/Authorization tokens, CLI secret flags, and URLs."""
+    result = _redact_inline_urls(text)
+    result = _INLINE_AUTH_HEADER_RE.sub(r"\1***REDACTED***", result)
+    result = _INLINE_BEARER_RE.sub(r"\1\2***REDACTED***", result)
+
+    def _replace_cli_flag(match: re.Match[str]) -> str:
+        flag, sep, val = match.group(1), match.group(2), match.group(3)
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+            return f"{flag}{sep}{val[0]}***REDACTED***{val[0]}"
+        return f"{flag}{sep}***REDACTED***"
+
+    result = _INLINE_CLI_FLAG_RE.sub(_replace_cli_flag, result)
+
+    if "=" in result:
+        def _replace_kv(match: re.Match[str]) -> str:
+            key, val = match.group(1), match.group(2)
+            if not is_secret_key(key):
+                return match.group(0)
+            if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+                return f"{key}={val[0]}***REDACTED***{val[0]}"
+            return f"{key}=***REDACTED***"
+
+        result = _INLINE_KV_RE.sub(_replace_kv, result)
+
+    return result
+
+
+def _redact_cmd_args(items: list[Any]) -> list[Any]:
+    """Redact secret values passed via CLI flags in command/entrypoint arrays."""
+    out: list[Any] = []
+    redact_next = False
+    for item in items:
+        if redact_next and isinstance(item, str):
+            out.append("***REDACTED***")
+            redact_next = False
+            continue
+        redact_next = False
+        if isinstance(item, str):
+            item_lower = item.lower()
+            if item_lower in _SECRET_CLI_FLAGS:
+                out.append(item)
+                redact_next = True
+                continue
+            eq_idx = item.find("=")
+            if eq_idx != -1 and item_lower[:eq_idx] in _SECRET_CLI_FLAGS:
+                out.append(f"{item[:eq_idx + 1]}***REDACTED***")
+                continue
+            out.append(_redact_inline_secrets(item))
+        else:
+            out.append(redact_sensitive_dict(item))
+    return out
 
 
 def _redact_flow_mappings(body: str) -> str:
@@ -388,14 +476,27 @@ def redact_env_text(raw_text: str | None) -> str | None:
                 out_lines.append(f"{indent}{quote}{key}{quote}{sep}{_redact_inline_urls(val)}{ending}")
                 continue
 
+        if (stripped.startswith("{") and stripped.endswith("}")) or (
+            stripped.startswith("[") and stripped.endswith("]")
+        ):
+            try:
+                parsed_json = json.loads(stripped)
+            except (ValueError, TypeError):
+                parsed_json = None
+            if isinstance(parsed_json, (dict, list)):
+                redacted_json = json.dumps(redact_sensitive_dict(parsed_json), separators=(",", ":"))
+                out_lines.append(f"{' ' * line_indent}{redacted_json}{ending}")
+                continue
+
         if "{" in body and "}" in body:
             redacted_flow = _redact_flow_mappings(body)
             if redacted_flow != body:
-                out_lines.append(f"{_redact_inline_urls(redacted_flow)}{ending}")
+                out_lines.append(f"{_redact_inline_secrets(redacted_flow)}{ending}")
                 continue
 
-        if "://" in body:
-            out_lines.append(f"{_redact_inline_urls(body)}{ending}")
+        redacted_body = _redact_inline_secrets(body)
+        if redacted_body != body:
+            out_lines.append(f"{redacted_body}{ending}")
             continue
 
         out_lines.append(line)
@@ -464,8 +565,6 @@ def redact_file_content(text: str, file_path: str = "") -> str:
     return redact_env_text(text) or text
 
 
-_URL_USERPASS_RE = re.compile(r"^([a-zA-Z][a-zA-Z0-9+.-]*://[^/:@\s]*:)([^@\s]+)(@.*)$")
-_URL_TOKEN_USERINFO_RE = re.compile(r"^((?:https?|wss?)://)([^/:@\s]+)(@.*)$", re.IGNORECASE)
 _WEBHOOK_PATH_RE = re.compile(
     r"(https?://[^/\s]+/(?:api/webhooks/\d+|services/[^/\s]+/[^/\s]+)/)([^\s/?#]+)",
     re.IGNORECASE,
@@ -491,15 +590,21 @@ def redact_url_credentials(url: str) -> str:
         prefix = working[:5]
         working = working[5:]
 
-    # Redact scheme://user:pass@host (including empty-username scheme://:token@host)
-    m_up = _URL_USERPASS_RE.match(working)
-    if m_up:
-        working = f"{m_up.group(1)}***REDACTED***{m_up.group(3)}"
-    else:
-        # Redact scheme://token@host on HTTP(S)/WS(S) URLs
-        m_tok = _URL_TOKEN_USERINFO_RE.match(working)
-        if m_tok:
-            working = f"{m_tok.group(1)}***REDACTED***{m_tok.group(3)}"
+    scheme, _, after_scheme = working.partition("://")
+    # Split authority from path/query/fragment so passwords containing '@' are redacted completely.
+    delim_positions = [pos for ch in ("/", "?", "#") if (pos := after_scheme.find(ch)) != -1]
+    split_at = min(delim_positions) if delim_positions else len(after_scheme)
+    authority = after_scheme[:split_at]
+    tail = after_scheme[split_at:]
+
+    if "@" in authority:
+        userinfo, host = authority.rsplit("@", 1)
+        if ":" in userinfo:
+            user, _, _ = userinfo.partition(":")
+            authority = f"{user}:***REDACTED***@{host}"
+        elif scheme.lower() in ("http", "https", "ws", "wss"):
+            authority = f"***REDACTED***@{host}"
+        working = f"{scheme}://{authority}{tail}"
 
     # Redact Discord / Slack / Telegram webhook/bot token segments in HTTP(S) URLs
     working = _WEBHOOK_PATH_RE.sub(r"\1***REDACTED***", working)
@@ -525,10 +630,11 @@ def redact_sensitive_dict(data: Any) -> Any:
     - Structured env var lists (`variables` / `envVars`: `[{'key': ..., 'value': ..., 'isSecret': ...}]`)
     - Dict fields whose names indicate secrets (`webhookSecret`, `clientSecret`, `bindPassword`, etc.)
     - Lists of secret strings (`recoveryCodes`, `backupCodes`, `tokens`, etc.)
-    - Embedded credentials in URLs, connection strings, and restic/Apprise URIs
+    - CLI flag arrays (`Cmd`, `Entrypoint`, etc., e.g. `["redis-server", "--requirepass", "secret"]`)
+    - Embedded credentials in URLs, connection strings, Bearer tokens, and restic/Apprise URIs
     """
     if isinstance(data, list):
-        return [redact_sensitive_dict(item) for item in data]
+        return _redact_cmd_args(data)
 
     if not isinstance(data, dict):
         return data
@@ -540,8 +646,8 @@ def redact_sensitive_dict(data: Any) -> Any:
         if copied.get("isSecret") is True or is_secret_key(copied["key"]):
             if val not in (None, "", "***", "***REDACTED***"):
                 copied["value"] = "***REDACTED***"
-        elif isinstance(val, str) and "://" in val:
-            copied["value"] = redact_url_credentials(val)
+        elif isinstance(val, str):
+            copied["value"] = _redact_inline_secrets(val)
         return copied
 
     result: dict[str, Any] = {}
@@ -558,7 +664,7 @@ def redact_sensitive_dict(data: Any) -> Any:
                     for item in v
                 ]
             else:
-                result[k] = redact_sensitive_dict(v)
+                result[k] = _redact_cmd_args(v)
             continue
 
         if isinstance(v, dict):
@@ -569,9 +675,12 @@ def redact_sensitive_dict(data: Any) -> Any:
             if is_sensitive_dict_key(k) and v not in ("", "***", "***REDACTED***", "********"):
                 result[k] = "***REDACTED***"
                 continue
-            if "://" in v:
-                result[k] = redact_url_credentials(v)
-                continue
+            result[k] = _redact_inline_secrets(v)
+            continue
+
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and is_sensitive_dict_key(k):
+            result[k] = "***REDACTED***"
+            continue
 
         result[k] = v
 
@@ -598,11 +707,19 @@ def clean_container_inspect(c: dict) -> dict:
                 c["Config"]["Labels"] = filter_labels(c["Config"]["Labels"])
             if "Env" in c["Config"]:
                 c["Config"]["Env"] = redact_env_secrets(c["Config"]["Env"])
+            if isinstance(c["Config"].get("Cmd"), list):
+                c["Config"]["Cmd"] = _redact_cmd_args(c["Config"]["Cmd"])
+            if isinstance(c["Config"].get("Entrypoint"), list):
+                c["Config"]["Entrypoint"] = _redact_cmd_args(c["Config"]["Entrypoint"])
         elif "config" in c and isinstance(c["config"], dict):
             if "labels" in c["config"]:
                 c["config"]["labels"] = filter_labels(c["config"]["labels"])
             if "env" in c["config"]:
                 c["config"]["env"] = redact_env_secrets(c["config"]["env"])
+            if isinstance(c["config"].get("cmd"), list):
+                c["config"]["cmd"] = _redact_cmd_args(c["config"]["cmd"])
+            if isinstance(c["config"].get("entrypoint"), list):
+                c["config"]["entrypoint"] = _redact_cmd_args(c["config"]["entrypoint"])
     return c
 
 def compact_container_inspect(c: dict) -> dict:

@@ -316,3 +316,126 @@ class TestUtils:
         monkeypatch.setattr(utils_mod, "Decimal", _boom)
         with pytest.raises(ValueError, match="Invalid memory value"):
             utils_mod.parse_memory_bytes("512m")
+
+    def test_phase2_midline_bearer_cli_flags_and_json_logs(self):
+        import json as json_lib
+
+        # Mid-line KEY=VAL secrets (unquoted and quoted)
+        line1 = redact_env_text("INFO DB_PASSWORD=hunter2 loaded")
+        assert "hunter2" not in line1
+        assert "INFO DB_PASSWORD=***REDACTED*** loaded" == line1
+
+        line1q = redact_env_text('INFO DB_PASSWORD="hunter2" loaded')
+        assert "hunter2" not in line1q
+        assert 'INFO DB_PASSWORD="***REDACTED***" loaded' == line1q
+
+        line2 = redact_env_text("2026-12-23T00:00:00Z WARN connecting with password=hunter2 to db")
+        assert "hunter2" not in line2
+        assert "password=***REDACTED***" in line2
+
+        # Authorization / Bearer header
+        line3 = redact_env_text("Authorization header: Bearer abc.def.ghi")
+        assert "abc.def.ghi" not in line3
+        assert "***REDACTED***" in line3
+
+        line3b = redact_env_text("Authorization: Basic dXNlcjpwYXNz")
+        assert "dXNlcjpwYXNz" not in line3b
+
+        # CLI flags (--password hunter2, --requirepass=hunter2, quoted)
+        line4 = redact_env_text("starting worker --password hunter2 --port 8080")
+        assert "hunter2" not in line4
+        assert "--password ***REDACTED***" in line4
+        assert "--port 8080" in line4
+
+        line4b = redact_env_text('redis-server --requirepass="hunter2"')
+        assert "hunter2" not in line4b
+        assert '--requirepass="***REDACTED***"' in line4b
+
+        # JSON log line must remain valid JSON after redaction; non-JSON braces fall back cleanly
+        raw_json_line = '{"level":"info","password":123456,"BASIC_AUTH":"cred1","GITHUB_PAT":"pat1","msg":"Bearer tok.123.456","port":8080}'
+        redacted_json_line = redact_env_text(raw_json_line)
+        parsed = json_lib.loads(redacted_json_line)
+        assert parsed["password"] == "***REDACTED***"
+        assert parsed["BASIC_AUTH"] == "***REDACTED***"
+        assert parsed["GITHUB_PAT"] == "***REDACTED***"
+        assert "123456" not in redacted_json_line
+        assert "cred1" not in redacted_json_line
+        assert "pat1" not in redacted_json_line
+        assert "tok.123.456" not in redacted_json_line
+        assert parsed["port"] == 8080
+
+        # Punctuation in inline KEY=VAL and equals-form CLI argv entries
+        punct_line = redact_env_text("INFO DB_PASSWORD=alpha,beta loaded")
+        assert punct_line == "INFO DB_PASSWORD=***REDACTED*** loaded"
+
+        invalid_brace_line = redact_env_text("{not_json password=hunter2}")
+        assert "hunter2" not in invalid_brace_line
+
+        # Container inspect redacts Cmd and Entrypoint in both TitleCase and lowercase configs
+        c_upper = clean_container_inspect({
+            "Config": {
+                "Cmd": ["redis-server", "--requirepass", "hunter2"],
+                "Entrypoint": ["/bin/app", "--token", "tok1"],
+            }
+        })
+        assert c_upper["Config"]["Cmd"][2] == "***REDACTED***"
+        assert c_upper["Config"]["Entrypoint"][2] == "***REDACTED***"
+
+        c_lower = clean_container_inspect({
+            "config": {
+                "cmd": ["redis-server", "--requirepass", "hunter2"],
+                "entrypoint": ["/bin/app", "--token", "tok2"],
+            }
+        })
+        assert c_lower["config"]["cmd"][2] == "***REDACTED***"
+        assert c_lower["config"]["entrypoint"][2] == "***REDACTED***"
+
+    def test_phase2_url_password_containing_at_sign(self):
+        res = redact_url_credentials("postgres://u:p@ss@host/db")
+        assert res == "postgres://u:***REDACTED***@host/db"
+        assert "p@ss" not in res
+        assert "ss@" not in res
+
+    def test_phase2_redact_sensitive_dict_cmd_flags(self):
+        payload = {
+            "Cmd": ["redis-server", "--requirepass", "hunter2", "--port", "6379"],
+            "Entrypoint": ["/bin/app", "--password=alpha,beta", "--api-key", "k_123"],
+        }
+        cleaned = redact_sensitive_dict(payload)
+        assert cleaned["Cmd"] == ["redis-server", "--requirepass", "***REDACTED***", "--port", "6379"]
+        assert cleaned["Entrypoint"] == ["/bin/app", "--password=***REDACTED***", "--api-key", "***REDACTED***"]
+
+    def test_phase2_no_over_redaction_and_real_secrets_still_redacted(self):
+        # Non-secret keys that contain KEY/AUTH/PASS substrings must NOT be redacted
+        safe_keys = [
+            "MONKEY",
+            "GIT_AUTHOR_NAME",
+            "KEYBOARD_LAYOUT",
+            "BYPASS_CACHE",
+            "COMPASS_PORT",
+            "KEYCLOAK_URL",
+        ]
+        for k in safe_keys:
+            assert is_secret_key(k) is False, f"{k} was over-redacted"
+
+        safe_env = [f"{k}=visible_val" for k in safe_keys]
+        assert redact_env_secrets(safe_env) == safe_env
+
+        # Real secret keys (including concatenated forms) must STILL be redacted
+        secret_keys = [
+            "DB_PASSWORD",
+            "API_KEY",
+            "apiKey",
+            "ACCESSKEY",
+            "TLSKEY",
+            "BASIC_AUTH",
+            "DB_PASS",
+            "REDIS_PWD",
+            "GITHUB_PAT",
+            "SENTRY_DSN",
+            "SSH_PRIVATE_KEY",
+            "JWT_SECRET",
+            "AUTH_TOKEN",
+        ]
+        for k in secret_keys:
+            assert is_secret_key(k) is True, f"{k} should be redacted"

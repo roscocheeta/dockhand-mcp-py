@@ -83,11 +83,11 @@ Before opening a pull request or submitting changes, ensure your branch passes a
 
 | Verification Gate | Command | Passing Standard |
 | :--- | :--- | :--- |
-| **Unit Tests & Coverage** | `uv run --no-sync pytest --cov=dockhand_mcp --cov-report=term-missing` | 100% pass rate; maintain **100% line coverage** across all modules (enforced via `fail_under = 100`). |
+| **Unit Tests & Coverage** | `uv run --no-sync pytest --cov=dockhand_mcp --cov-report=term-missing` | 100% pass rate; maintain **100% line coverage** (0 missed statements) and **>= 98% combined line+branch coverage** (`branch = true`, `fail_under = 98`). |
 | **Dependency Security Audit** | `uv export --locked --no-dev --no-hashes --no-emit-project -o req.txt && uv tool run pip-audit -r req.txt` | Zero known vulnerabilities (moderate+ severity). |
 | **Static Application Security (SAST)** | `uv tool run bandit -r dockhand_mcp -ll` | Zero medium or high severity security findings. |
 | **Build & Packaging Verification** | `uv build` | Successfully builds `.tar.gz` sdist and `.whl` wheel without hatchling errors. |
-| **Syntax Validation** | `uv run --no-sync python -m py_compile dockhand_mcp/**/*.py` | Zero syntax or indentation errors. |
+| **Syntax Validation** | `uv run --no-sync python -m compileall -q dockhand_mcp` | Zero syntax or indentation errors across all top-level and nested modules. |
 
 > [!TIP]
 > **Windows Lock Contention**: If running the MCP server locally in a background client (such as Claude Desktop), `.venv\Scripts\dockhand-mcp.exe` may be file-locked by the OS. Always pass `--no-sync` when running pytest (`uv run --no-sync pytest`).
@@ -128,7 +128,9 @@ All tool implementations and refactors must strictly uphold these architectural 
 
 ## 5. Testing Protocols
 
-- **100% Coverage Policy**: Every code change, bug fix, refactor, or enhancement must include new or updated tests in `tests/` keeping `dockhand_mcp` at **100% line coverage (0 missed statements)**, enforced in CI via `fail_under = 100` in `pyproject.toml`.
+- **Coverage Policy**: Every code change, bug fix, refactor, or enhancement must include new or updated tests in `tests/` keeping `dockhand_mcp` at **100% line coverage (0 missed statements)** and **>= 98% combined line+branch coverage**, enforced in CI via `branch = true` and `fail_under = 98` in `pyproject.toml`.
+- **End-to-End Tests (`tests/e2e/`)**: `tests/e2e/test_stdio_e2e.py` spawns the real `dockhand_mcp.server` subprocess over stdio against an in-process loopback ASGI fake Dockhand server (`tests/e2e/fake_dockhand.py`), verifying framing, auth, TLS, `DOCKHAND_READ_ONLY`, and startup error handling without needing Docker. Run with `uv run --no-sync pytest tests/e2e/`.
+- **Live Smoke Tests (`tests/test_live_smoke.py`)**: Opt-in read-only smoke checks against a real Dockhand server (skipped unless `DOCKHAND_LIVE_URL` is configured). Never run mutating calls against a live instance.
 - **Upstream Mocking**: Never make live network requests to a remote Dockhand instance during automated testing. All HTTP and SSE interactions must be mocked using `respx.mock` and `httpx.Response`.
 - **SSE Stream Testing**: Server-Sent Events endpoints (`/deploy-stream`, `/check-updates`) must be tested with `Content-Type: text/event-stream` and valid `data: {...}\n\n` payloads.
 - **Backward-Compatible Parameter Swapping**: When modifying tool parameter orders or adding optional defaults, maintain legacy positional argument compatibility using normalization helpers (`_normalize_container_args`, `_normalize_stack_args`).

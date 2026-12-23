@@ -311,19 +311,107 @@ async def test_real_stdio_subprocess_read_only_and_disabled_tools():
                 assert "delete_hawser_token" not in names
 
 
-def test_real_stdio_subprocess_missing_url_exits_cleanly_with_empty_stdout():
-    """Missing DOCKHAND_URL must exit non-zero, write error to stderr, and keep stdout empty."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("DOCKHAND_")}
-    proc = subprocess.run(
-        [sys.executable, "-m", "dockhand_mcp.server"],
-        input="",
-        capture_output=True,
-        text=True,
-        env=env,
-        timeout=15,
-    )
-    # Startup failure occurs inside lifespan or config validation; stdout must never contain log/error text
-    assert proc.stdout == ""
+def test_real_stdio_subprocess_missing_or_invalid_config_exits_nonzero():
+    """Missing/invalid URL or credentials must exit non-zero, write error to stderr, and keep stdout empty."""
+    base_env = {k: v for k, v in os.environ.items() if not k.startswith("DOCKHAND_")}
+
+    cases = [
+        (base_env, "DOCKHAND_URL"),
+        ({**base_env, "DOCKHAND_URL": "ftp://invalid.local", "DOCKHAND_API_TOKEN": "tok"}, "Invalid DOCKHAND_URL"),
+        ({**base_env, "DOCKHAND_URL": "http://127.0.0.1:9999"}, "DOCKHAND_USERNAME"),
+        ({**base_env, "DOCKHAND_URL": "http://127.0.0.1:9999", "DOCKHAND_API_TOKEN": "tok", "DOCKHAND_TIMEOUT": "-5"}, "DOCKHAND_TIMEOUT"),
+    ]
+    for env, expected_err in cases:
+        proc = subprocess.run(
+            [sys.executable, "-m", "dockhand_mcp.server"],
+            input="",
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=15,
+        )
+        assert proc.returncode != 0, f"Expected non-zero exit for {expected_err}, got {proc.returncode}"
+        assert expected_err in proc.stderr, f"Expected {expected_err!r} on stderr, got {proc.stderr!r}"
+        assert proc.stdout == ""
+
+
+@pytest.mark.asyncio
+async def test_real_stdio_subprocess_token_auth_read_only_and_base_url():
+    """Spawn real server over stdio: verify Bearer token header, DOCKHAND_BASE_URL alias, and DOCKHAND_READ_ONLY."""
+    with FakeDockhandServer() as fake:
+        env = {k: v for k, v in os.environ.items() if not k.startswith("DOCKHAND_")}
+        env.update(
+            {
+                "DOCKHAND_BASE_URL": fake.base_url,
+                "DOCKHAND_API_TOKEN": fake.valid_token,
+                "DOCKHAND_READ_ONLY": "true",
+                "DOCKHAND_TIMEOUT": "15.0",
+            }
+        )
+        params = StdioServerParameters(
+            command=sys.executable,
+            args=["-m", "dockhand_mcp.server"],
+            env=env,
+        )
+        async with stdio_client(params) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                health = await session.call_tool("health_check", {})
+                assert not health.isError
+                assert json.loads(health.content[0].text)["status"] == "ok"
+
+                # Verify Bearer header was actually sent over TCP and no cookie login occurred
+                assert fake.login_count == 0
+                health_reqs = [r for r in fake.recorded_requests if r["path"] == "/api/health"]
+                assert len(health_reqs) == 1
+                assert health_reqs[0]["method"] == "GET"
+                assert health_reqs[0]["headers"].get("authorization") == f"Bearer {fake.valid_token}"
+
+                # Mutating tool must be rejected and never reach the fake server
+                start_res = await session.call_tool("start_container", {"container_id": "abc"})
+                assert start_res.isError
+                assert not any(r["method"] == "POST" for r in fake.recorded_requests)
+
+
+@pytest.mark.asyncio
+async def test_real_stdio_subprocess_verify_ssl_both_ways():
+    """Spawn real server over stdio against self-signed TLS with DOCKHAND_VERIFY_SSL=false and true."""
+    with FakeDockhandServer(use_tls=True) as fake_tls:
+        base_env = {k: v for k, v in os.environ.items() if not k.startswith("DOCKHAND_")}
+
+        # DOCKHAND_VERIFY_SSL=false connects to self-signed HTTPS
+        env_insecure = {
+            **base_env,
+            "DOCKHAND_URL": fake_tls.base_url,
+            "DOCKHAND_API_TOKEN": fake_tls.valid_token,
+            "DOCKHAND_VERIFY_SSL": "false",
+        }
+        async with stdio_client(
+            StdioServerParameters(command=sys.executable, args=["-m", "dockhand_mcp.server"], env=env_insecure)
+        ) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                res = await session.call_tool("health_check", {})
+                assert not res.isError
+                assert json.loads(res.content[0].text)["status"] == "ok"
+        assert any(r["path"] == "/api/health" for r in fake_tls.recorded_requests)
+
+        # DOCKHAND_VERIFY_SSL=true rejects self-signed HTTPS
+        fake_tls.recorded_requests.clear()
+        env_strict = {
+            **base_env,
+            "DOCKHAND_URL": fake_tls.base_url,
+            "DOCKHAND_API_TOKEN": fake_tls.valid_token,
+            "DOCKHAND_VERIFY_SSL": "true",
+        }
+        async with stdio_client(
+            StdioServerParameters(command=sys.executable, args=["-m", "dockhand_mcp.server"], env=env_strict)
+        ) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                res = await session.call_tool("health_check", {})
+                assert res.isError
+        assert fake_tls.recorded_requests == []
 
 
 @pytest.mark.asyncio
@@ -347,10 +435,11 @@ async def test_real_http_cookie_rotation_missing_cookie_and_redirects():
             with pytest.raises(DockhandAuthError, match="no session cookies were returned"):
                 await client.health_check()
 
-        # Verify follow_redirects=False does not silently follow 302
+        # Verify follow_redirects=False raises DockhandAPIError on 302
         async with DockhandClient(fake.base_url, api_token=fake.valid_token) as token_client:
-            resp = await token_client._request_raw("GET", "/api/redirect-test")
-            assert resp.status_code == 302
+            with pytest.raises(DockhandAPIError) as exc_info:
+                await token_client._request_raw("GET", "/api/redirect-test")
+            assert exc_info.value.status_code == 302
 
 
 @pytest.mark.asyncio

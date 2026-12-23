@@ -123,6 +123,61 @@ class TestErrorHandling:
         result = await mock_client.get("/api/changelog")
         assert "Changelog" in result
 
+    async def test_200_html_response_rejected(self, mock_client: DockhandClient, mock_router: respx.MockRouter):
+        """A 200 text/html page (e.g. proxy login page) must raise DockhandAPIError."""
+        mock_router.get("/api/containers").respond(
+            200,
+            text="<html><body>Sign in</body></html>",
+            headers={"Content-Type": "text/html; charset=utf-8"},
+        )
+        with pytest.raises(DockhandAPIError, match="Unexpected HTML response") as exc_info:
+            await mock_client.get("/api/containers")
+        assert exc_info.value.status_code == 200
+
+    async def test_3xx_redirects_raise_api_error_across_all_request_paths(
+        self, mock_client: DockhandClient, mock_router: respx.MockRouter
+    ):
+        """3xx redirects must raise DockhandAPIError in _request_raw, _request_sse, and download_bytes."""
+        mock_router.post("/api/containers/1/start").respond(
+            302, headers={"Location": "https://auth.example.com/login"}
+        )
+        with pytest.raises(DockhandAPIError, match="Unexpected redirect") as exc_post:
+            await mock_client.post("/api/containers/1/start")
+        assert exc_post.value.status_code == 302
+        assert "auth.example.com/login" in exc_post.value.detail
+
+        mock_router.post("/api/stacks/web/deploy").respond(
+            302, headers={"Location": "https://user:secret@auth.example.com/login"}
+        )
+        with pytest.raises(DockhandAPIError, match="Unexpected redirect") as exc_sse:
+            await mock_client.post_sse("/api/stacks/web/deploy")
+        assert exc_sse.value.status_code == 302
+        assert "secret" not in exc_sse.value.detail
+
+        mock_router.get("/api/vulnerabilities/export").respond(
+            301, headers={"Location": "/login?token=relsecret"}
+        )
+        with pytest.raises(DockhandAPIError, match="Unexpected redirect") as exc_dl:
+            await mock_client.download_bytes("/api/vulnerabilities/export")
+        assert exc_dl.value.status_code == 301
+        assert "relsecret" not in exc_dl.value.detail
+        assert "***REDACTED***" in exc_dl.value.detail
+
+        # Scheme-relative and Location-less redirects
+        mock_router.get("/api/redirect-scheme-rel").respond(
+            307, headers={"Location": "//user:pass123@auth.example.com/login?api_key=k1"}
+        )
+        with pytest.raises(DockhandAPIError) as exc_sr:
+            await mock_client.get("/api/redirect-scheme-rel")
+        assert exc_sr.value.status_code == 307
+        assert "pass123" not in exc_sr.value.detail
+        assert "k1" not in exc_sr.value.detail
+
+        mock_router.get("/api/redirect-no-loc").respond(302)
+        with pytest.raises(DockhandAPIError) as exc_nl:
+            await mock_client.get("/api/redirect-no-loc")
+        assert exc_nl.value.status_code == 302
+
 
 class TestClientLifecycle:
     """Tests for client creation and cleanup."""
@@ -183,16 +238,119 @@ class TestSSEParsing:
         assert result["success"] is False
         assert "port 80 already in use" in result["output"]
 
-    def test_parse_sse_invalid_json(self):
+    def test_parse_sse_invalid_json_without_terminal_event_fails(self):
         resp = httpx.Response(
-            200, 
+            200,
             text='data: plain text line 1\n\ndata: plain text line 2\n',
             headers={"Content-Type": "text/event-stream"}
         )
         result = DockhandClient._parse_sse_response(resp)
-        assert result["success"] is True
+        assert result["success"] is False
         assert "plain text line 1" in result["output"]
         assert "plain text line 2" in result["output"]
+
+    def test_parse_sse_error_event_without_success_field_fails(self):
+        resp = httpx.Response(
+            200,
+            text='event: error\ndata: {"error": "container failed to start"}\n\n',
+            headers={"Content-Type": "text/event-stream"},
+        )
+        result = DockhandClient._parse_sse_response(resp)
+        assert result["success"] is False
+        assert "container failed to start" in result["output"]
+
+    def test_parse_sse_cut_stream_without_terminal_event_fails(self):
+        resp = httpx.Response(
+            200,
+            text='event: progress\ndata: {"output": "pulling layer 1..."}\n\n',
+            headers={"Content-Type": "text/event-stream"},
+        )
+        result = DockhandClient._parse_sse_response(resp)
+        assert result["success"] is False
+        assert "pulling layer 1..." in result["output"]
+
+    def test_parse_sse_empty_stream_fails(self):
+        resp = httpx.Response(
+            200,
+            text="",
+            headers={"Content-Type": "text/event-stream"},
+        )
+        result = DockhandClient._parse_sse_response(resp)
+        assert result["success"] is False
+        assert result["output"] == ""
+
+    def test_parse_sse_html_body_fails(self):
+        resp = httpx.Response(
+            200,
+            text="<!DOCTYPE html><html><body>Login</body></html>",
+            headers={"Content-Type": "text/html; charset=utf-8"},
+        )
+        result = DockhandClient._parse_sse_response(resp)
+        assert result["success"] is False
+        assert "Login" in result["output"]
+
+    def test_parse_sse_false_then_true_stays_false(self):
+        resp = httpx.Response(
+            200,
+            text=(
+                'data: {"success": false, "error": "step 1 failed"}\n\n'
+                'data: {"success": true, "output": "step 2 ok"}\n\n'
+            ),
+            headers={"Content-Type": "text/event-stream"},
+        )
+        result = DockhandClient._parse_sse_response(resp)
+        assert result["success"] is False
+        assert "step 1 failed" in result["output"]
+
+    def test_parse_sse_dockhand_terminal_event_shapes(self):
+        # event: result with non-boolean payload (check-updates / scan-all / backup run)
+        resp_result = httpx.Response(
+            200,
+            text='event: progress\ndata: {"checked": 1, "total": 1}\n\nevent: result\ndata: {"total": 1, "updatesFound": 0, "results": []}\n\n',
+            headers={"Content-Type": "text/event-stream"},
+        )
+        assert DockhandClient._parse_sse_response(resp_result)["success"] is True
+
+        # event: result with cancelled=True fails
+        resp_cancelled = httpx.Response(
+            200,
+            text='event: result\ndata: {"scanned": 1, "total": 5, "cancelled": true}\n\n',
+            headers={"Content-Type": "text/event-stream"},
+        )
+        assert DockhandClient._parse_sse_response(resp_cancelled)["success"] is False
+
+        # batch complete event with failed=0 succeeds, failed>0 fails
+        resp_batch_ok = httpx.Response(
+            200,
+            text='data: {"type": "complete", "summary": {"total": 2, "success": 2, "failed": 0}}\n\n',
+            headers={"Content-Type": "text/event-stream"},
+        )
+        assert DockhandClient._parse_sse_response(resp_batch_ok)["success"] is True
+
+        resp_batch_fail = httpx.Response(
+            200,
+            text='data: {"type": "complete", "summary": {"total": 2, "success": 1, "failed": 1}}\n\n',
+            headers={"Content-Type": "text/event-stream"},
+        )
+        assert DockhandClient._parse_sse_response(resp_batch_fail)["success"] is False
+
+        # non-dict JSON data payload without terminal event fails
+        resp_scalar = httpx.Response(
+            200,
+            text='data: "just a string"\n\n',
+            headers={"Content-Type": "text/event-stream"},
+        )
+        res_scalar = DockhandClient._parse_sse_response(resp_scalar)
+        assert res_scalar["success"] is False
+        assert "just a string" in res_scalar["output"]
+
+        # multi-line data: fields within a single SSE event are joined before JSON decode
+        resp_multiline = httpx.Response(
+            200,
+            text='event: result\ndata: {"scanned": 1,\ndata: "total": 1}\n\n',
+            headers={"Content-Type": "text/event-stream"},
+        )
+        assert DockhandClient._parse_sse_response(resp_multiline)["success"] is True
 
 
 class TestReadOnlyAndToolAnnotations:
@@ -318,6 +476,12 @@ class TestClientEdgeCases:
             monkeypatch.setenv("DOCKHAND_DEFAULT_ENV", "not-an-int")
             with pytest.raises(ValueError, match="Invalid DOCKHAND_DEFAULT_ENV"):
                 await client.resolve_environment_id()
+
+            # Zero and negative DOCKHAND_DEFAULT_ENV must be rejected
+            for bad_env in ("0", "-5"):
+                monkeypatch.setenv("DOCKHAND_DEFAULT_ENV", bad_env)
+                with pytest.raises(ValueError, match="Invalid DOCKHAND_DEFAULT_ENV"):
+                    await client.resolve_environment_id()
             monkeypatch.delenv("DOCKHAND_DEFAULT_ENV", raising=False)
 
             # GET /api/environments fails
@@ -487,6 +651,68 @@ class TestClientEdgeCases:
                     await client.download_bytes("/api/vulnerabilities/export", params={"env": 8})
                 assert exc_env.value.status_code == 503
                 assert "unreachable" in exc_env.value.detail
+
+    @pytest.mark.asyncio
+    async def test_client_timeouts_and_23h_session_lifetime(self, monkeypatch):
+        from datetime import datetime, timedelta, timezone
+        from dockhand_mcp.client import DockhandClient, DockhandAuth
+
+        # Default 30s timeout and custom timeout override
+        async with DockhandClient("http://dockhand.test", api_token="tok") as default_client:
+            assert default_client._client.timeout.read == 30.0
+            assert default_client._client.timeout.connect == 10.0
+
+        async with DockhandClient("http://dockhand.test", api_token="tok", timeout=60.0) as custom_client:
+            assert custom_client._client.timeout.read == 60.0
+            assert custom_client._client.timeout.connect == 10.0
+
+        # SSE uses 300s timeout
+        captured_timeouts: list[httpx.Timeout] = []
+        async with DockhandClient("http://dockhand.test", api_token="tok") as sse_client:
+            orig_request = sse_client._client.request
+
+            async def _spy_request(method, url, **kwargs):
+                if "timeout" in kwargs:
+                    captured_timeouts.append(kwargs["timeout"])
+                return await orig_request(method, url, **kwargs)
+
+            monkeypatch.setattr(sse_client._client, "request", _spy_request)
+            with respx.mock:
+                respx.post("http://dockhand.test/api/stacks/web/deploy").mock(
+                    return_value=Response(
+                        200,
+                        text='data: {"success": true}\n\n',
+                        headers={"Content-Type": "text/event-stream"},
+                    )
+                )
+                await sse_client.post_sse("/api/stacks/web/deploy")
+        assert len(captured_timeouts) == 1
+        assert captured_timeouts[0].read == 300.0
+        assert captured_timeouts[0].connect == 10.0
+
+        # 23-hour proactive session lifetime
+        assert DockhandAuth.SESSION_TIMEOUT == timedelta(hours=23)
+        async with DockhandClient("http://dockhand.test", "admin", "secret") as auth_client:
+            with respx.mock:
+                login_route = respx.post("http://dockhand.test/api/auth/login").mock(
+                    return_value=Response(200, json={"ok": True}, headers={"Set-Cookie": "sid=abc; Path=/"})
+                )
+                respx.get("http://dockhand.test/api/health").mock(return_value=Response(200, json={"status": "ok"}))
+
+                await auth_client.health_check()
+                assert login_route.call_count == 1
+                assert auth_client._auth._is_valid() is True
+
+                # Still valid just before 23h
+                auth_client._auth._session_expires_at = datetime.now(timezone.utc) + timedelta(minutes=1)
+                await auth_client.health_check()
+                assert login_route.call_count == 1
+
+                # Expired after 23h -> proactive re-login before request
+                auth_client._auth._session_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+                assert auth_client._auth._is_valid() is False
+                await auth_client.health_check()
+                assert login_route.call_count == 2
 
 
 
