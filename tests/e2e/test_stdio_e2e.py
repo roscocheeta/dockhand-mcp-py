@@ -347,10 +347,11 @@ async def test_real_http_cookie_rotation_missing_cookie_and_redirects():
             with pytest.raises(DockhandAuthError, match="no session cookies were returned"):
                 await client.health_check()
 
-        # Verify follow_redirects=False does not silently follow 302
+        # Verify follow_redirects=False raises DockhandAPIError on 302
         async with DockhandClient(fake.base_url, api_token=fake.valid_token) as token_client:
-            resp = await token_client._request_raw("GET", "/api/redirect-test")
-            assert resp.status_code == 302
+            with pytest.raises(DockhandAPIError) as exc_info:
+                await token_client._request_raw("GET", "/api/redirect-test")
+            assert exc_info.value.status_code == 302
 
 
 @pytest.mark.asyncio

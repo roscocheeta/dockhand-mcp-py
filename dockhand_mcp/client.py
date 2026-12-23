@@ -215,9 +215,12 @@ class DockhandClient:
         env_var = os.environ.get("DOCKHAND_DEFAULT_ENV", "").strip()
         if env_var:
             try:
-                return int(env_var)
+                parsed_env = int(env_var)
             except ValueError:
-                raise ValueError(f"Invalid DOCKHAND_DEFAULT_ENV '{env_var}': must be an integer environment ID.")
+                raise ValueError(f"Invalid DOCKHAND_DEFAULT_ENV '{env_var}': must be a positive integer environment ID.")
+            if parsed_env < 1:
+                raise ValueError(f"Invalid DOCKHAND_DEFAULT_ENV '{env_var}': must be a positive integer (>= 1).")
+            return parsed_env
 
         if self._cached_default_env is not None:
             return self._cached_default_env
@@ -361,6 +364,7 @@ class DockhandClient:
                     if resp.status_code == 401 and not self._auth.uses_token and attempt == 0:
                         need_reauth = True
                     else:
+                        self._raise_for_redirect(resp, "GET", path)
                         if resp.status_code >= 400:
                             err_buf = bytearray()
                             async for chunk in resp.aiter_bytes():
@@ -453,6 +457,7 @@ class DockhandClient:
                 path,
             ) from exc
 
+        self._raise_for_redirect(resp, method, path)
         if resp.status_code >= 400:
             raw_detail = resp.text[:300] if resp.text else resp.reason_phrase
             detail = redact_env_text(raw_detail) or raw_detail
@@ -461,40 +466,127 @@ class DockhandClient:
         return self._parse_sse_response(resp)
 
     @staticmethod
+    def _raise_for_redirect(resp: httpx.Response, method: str, path: str) -> None:
+        if 300 <= resp.status_code < 400:
+            location = resp.headers.get("location", "")
+            if location:
+                if location.startswith("//"):
+                    safe_loc = redact_url_credentials(f"https:{location}")[len("https:"):]
+                elif "://" in location:
+                    safe_loc = redact_url_credentials(location)
+                else:
+                    prefixed = f"https://placeholder.invalid{location if location.startswith('/') else '/' + location}"
+                    safe_loc = redact_url_credentials(prefixed)[len("https://placeholder.invalid"):]
+                loc_info = f" -> {safe_loc}"
+            else:
+                loc_info = ""
+            raise DockhandAPIError(
+                resp.status_code,
+                f"Unexpected redirect ({resp.status_code}){loc_info}; redirects are not followed",
+                method,
+                path,
+            )
+
+    @staticmethod
     def _parse_sse_response(resp: httpx.Response) -> dict[str, Any]:
-        content_type = resp.headers.get("content-type", "")
+        content_type = resp.headers.get("content-type", "").lower()
         if "application/json" in content_type:
             return resp.json()
+        if "text/html" in content_type:
+            return {"success": False, "output": resp.text[:500]}
 
         import json as json_lib
-        
+
         text = resp.text
-        lines = text.split('\n')
-        combined_output = []
-        last_success = True
-        
+        lines = text.splitlines()
+        combined_output: list[str] = []
+        current_event = ""
+        event_data_lines: list[str] = []
+        saw_terminal = False
+        had_failure = False
+
+        terminal_ok_statuses = {
+            "success",
+            "warning",
+            "skipped",
+            "completed",
+            "complete",
+            "done",
+            "deployed",
+        }
+
+        def _process_payload(payload: str, event_name: str) -> None:
+            nonlocal saw_terminal, had_failure
+            try:
+                data = json_lib.loads(payload)
+            except json_lib.JSONDecodeError:
+                combined_output.append(payload)
+                return
+
+            if not isinstance(data, dict):
+                combined_output.append(str(data))
+                return
+
+            if "output" in data:
+                combined_output.append(str(data["output"]))
+            if data.get("error"):
+                combined_output.append(str(data["error"]))
+                had_failure = True
+
+            if "success" in data:
+                saw_terminal = True
+                if not bool(data["success"]):
+                    had_failure = True
+
+            event_type = str(data.get("type", "")).lower()
+            status_val = str(data.get("status", "")).lower()
+
+            if event_name == "error" or event_type == "error" or status_val == "error":
+                had_failure = True
+
+            if event_name == "result":
+                saw_terminal = True
+                if data.get("cancelled") is True:
+                    had_failure = True
+            elif (
+                event_type == "complete"
+                or status_val in terminal_ok_statuses
+                or "result" in data
+                or ("updatesFound" in data and "results" in data)
+                or ("scanned" in data and "total" in data)
+            ):
+                saw_terminal = True
+                summary = data.get("summary")
+                if isinstance(summary, dict) and summary.get("failed"):
+                    had_failure = True
+
+        def _flush_event() -> None:
+            nonlocal current_event, event_data_lines
+            if event_data_lines:
+                _process_payload("\n".join(event_data_lines), current_event)
+                event_data_lines = []
+            current_event = ""
+
         for line in lines:
             trimmed = line.strip()
-            if trimmed.startswith('data:'):
-                payload = trimmed[5:].lstrip()
-                try:
-                    data = json_lib.loads(payload)
-                    if isinstance(data, dict):
-                        if 'output' in data:
-                            combined_output.append(str(data['output']))
-                        if 'error' in data:
-                            combined_output.append(str(data['error']))
-                        if 'success' in data:
-                            last_success = bool(data['success'])
-                except json_lib.JSONDecodeError:
-                    combined_output.append(payload)
+            if not trimmed:
+                _flush_event()
+                continue
+            if trimmed.startswith("event:"):
+                current_event = trimmed[6:].strip().lower()
+                if current_event == "error":
+                    had_failure = True
+                continue
+            if trimmed.startswith("data:"):
+                event_data_lines.append(trimmed[5:].lstrip())
 
-        if not combined_output:
-            return {"success": True, "output": text}
-            
+        _flush_event()
+
+        success = saw_terminal and not had_failure
+        output = "\n".join(combined_output) if combined_output else text
         return {
-            "success": last_success,
-            "output": "\n".join(combined_output)
+            "success": success,
+            "output": output,
         }
 
     async def health_check(self) -> dict[str, Any]:
@@ -575,10 +667,20 @@ class DockhandClient:
             ) from exc
 
         # Raise on non-2xx (after any retry).
+        self._raise_for_redirect(resp, method, path)
         if resp.status_code >= 400:
             raw_detail = resp.text[:300] if resp.text else resp.reason_phrase
             detail = redact_env_text(raw_detail) or raw_detail
             raise DockhandAPIError(resp.status_code, detail, method, path)
+
+        content_type = resp.headers.get("content-type", "").lower()
+        if "text/html" in content_type:
+            raise DockhandAPIError(
+                resp.status_code,
+                "Unexpected HTML response (expected JSON or plain text); check DOCKHAND_URL or proxy/auth configuration",
+                method,
+                path,
+            )
 
         # Dockhand v1.0.61+ returns HTTP 200 [] with X-Dockhand-Env-Error: unreachable
         # when an environment's Docker daemon cannot be reached.
