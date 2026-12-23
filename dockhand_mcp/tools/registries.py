@@ -3,8 +3,10 @@ Docker Registry management tools.
 """
 
 from typing import Any
-from mcp.server.fastmcp import FastMCP, Context
+
+from mcp.server.fastmcp import Context, FastMCP
 from pydantic import StrictInt
+
 from dockhand_mcp.utils import encode_path, redact_url_credentials, strip_nulls, validate_http_url
 
 _MAX_DHI_CATALOG_LIMIT = 100
@@ -78,7 +80,7 @@ async def update_registry(
     For production credentials, update the registry via the Dockhand web UI instead.
     """
     if isinstance(ctx, int):
-        environment_id, registry_id, ctx, name = registry_id, ctx, name, None  # type: ignore[assignment]
+        _environment_id, registry_id, ctx, name = registry_id, ctx, name, None  # type: ignore[assignment]
     client = ctx.request_context.lifespan_context["dockhand"]
     body = {}
     if name:

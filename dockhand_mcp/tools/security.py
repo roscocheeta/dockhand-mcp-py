@@ -10,9 +10,11 @@ import re
 import tempfile
 from pathlib import Path
 from typing import Any
-from mcp.server.fastmcp import FastMCP, Context
+
+from mcp.server.fastmcp import Context, FastMCP
 from pydantic import StrictInt
-from dockhand_mcp.utils import encode_path, validate_positive_int
+
+from dockhand_mcp.utils import validate_positive_int
 
 _MAX_VULN_LIST_LIMIT = 500
 _WINDOWS_RESERVED_STEMS = frozenset({

@@ -2,8 +2,10 @@
 Git Credential management tools.
 """
 
-from mcp.server.fastmcp import FastMCP, Context
+from mcp.server.fastmcp import Context, FastMCP
+
 from dockhand_mcp.utils import encode_path, redact_sensitive_dict
+
 
 async def list_git_credentials(ctx: Context = None) -> list | dict:
     """List Git credentials (passwords, tokens, and private keys redacted for security)."""

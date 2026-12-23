@@ -1,6 +1,7 @@
-from typing import Any
 from mcp.server.fastmcp import Context
+
 from dockhand_mcp.utils import encode_path
+
 
 async def list_tags(ctx: Context = None) -> list:
     """List all tags in the global catalog."""
@@ -44,7 +45,12 @@ async def get_stack_tags(name: str, ctx: Context = None, environment_id: int | N
     )
     return data.get('tagIds', [])
 
-async def set_stack_tags(name: str, tag_ids: list[int] = None, ctx: Context = None, environment_id: int | None = None) -> list[int]:
+async def set_stack_tags(
+    name: str,
+    tag_ids: list[int] | None = None,
+    ctx: Context = None,
+    environment_id: int | None = None,
+) -> list[int]:
     """Replace the tag IDs assigned to a stack."""
     if isinstance(name, int):
         environment_id, name, tag_ids, ctx = name, str(tag_ids), ctx, environment_id

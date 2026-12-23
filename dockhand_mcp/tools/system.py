@@ -2,9 +2,17 @@
 System, meta, and health tools.
 """
 
-from mcp.server.fastmcp import FastMCP, Context
+from mcp.server.fastmcp import Context, FastMCP
 from pydantic import StrictInt
-from dockhand_mcp.utils import encode_path, parse_memory_bytes, redact_env_text, redact_sensitive_dict, truncate_utf8_bytes, validate_positive_int
+
+from dockhand_mcp.utils import (
+    encode_path,
+    parse_memory_bytes,
+    redact_env_text,
+    redact_sensitive_dict,
+    truncate_utf8_bytes,
+    validate_positive_int,
+)
 
 _MAX_SELF_UPDATE_LOG_BYTES = 65_536
 _MAX_CHANGELOG_LINES = 500

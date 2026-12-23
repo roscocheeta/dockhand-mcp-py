@@ -1,11 +1,13 @@
 """
-Miscellaneous and Tier 3 Dockhand tools.
+Miscellaneous Dockhand tools (notifications, schedules, preferences, config sets, settings).
 """
 
 import re
 from typing import Any
-from mcp.server.fastmcp import FastMCP, Context
+
+from mcp.server.fastmcp import Context, FastMCP
 from pydantic import StrictInt
+
 from dockhand_mcp.utils import (
     encode_path,
     redact_env_text,
@@ -150,14 +152,6 @@ async def set_grid_preferences(grid_id: str, columns: list[dict], ctx: Context =
     """Set UI grid column preferences via POST /api/preferences/grid."""
     client = ctx.request_context.lifespan_context["dockhand"]
     return await client.post("/api/preferences/grid", json={"gridId": grid_id, "columns": columns})
-
-async def delete_snapshots(destination_id: int, snapshot_ids: list[str], ctx: Context = None) -> dict:
-    """Bulk-delete backup snapshots from a specific destination."""
-    client = ctx.request_context.lifespan_context["dockhand"]
-    return await client.post(
-        "/api/backup/snapshots/batch-delete",
-        json={"destinationId": destination_id, "snapshotIds": snapshot_ids}
-    )
 
 async def get_environment_order(ctx: Context = None) -> list[int]:
     """Retrieve the saved environment order (most preferred first)."""
@@ -733,7 +727,6 @@ def register_misc_tools(mcp: FastMCP) -> None:
     mcp.add_tool(delete_config_set)
     mcp.add_tool(get_auto_update)
     mcp.add_tool(set_auto_update)
-    mcp.add_tool(delete_snapshots)
     mcp.add_tool(get_environment_order)
     mcp.add_tool(set_environment_order)
     mcp.add_tool(reset_environment_order)

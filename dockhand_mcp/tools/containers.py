@@ -1,26 +1,26 @@
 """
-Container management tools (Read-only for Phase 2b).
+Container management tools.
 """
 
-import json
 import re
 from typing import Any
-from mcp.server.fastmcp import FastMCP, Context
+
+from mcp.server.fastmcp import Context, FastMCP
 from pydantic import StrictInt
+
 from dockhand_mcp.utils import (
-    encode_path,
-    extract_streamed_text,
-    is_sensitive_file_path,
-    truncate_id,
-    truncate_utf8_bytes,
     clean_container_inspect,
     compact_container_inspect,
-    redact_env_text,
-    redact_file_content,
-    parse_since_to_epoch,
+    encode_path,
+    extract_streamed_text,
     paginate_items,
     parse_memory_bytes,
+    parse_since_to_epoch,
+    redact_env_text,
+    redact_file_content,
     safe_glob_match,
+    truncate_id,
+    truncate_utf8_bytes,
     validate_positive_int,
 )
 
@@ -574,6 +574,7 @@ async def write_container_file_content(
 
 import base64
 
+
 async def upload_container_file(
     environment_id: int | None = None,
     container_id: str = "",
@@ -591,7 +592,7 @@ async def upload_container_file(
     try:
         file_bytes = base64.b64decode(base64_content, validate=True)
     except Exception as e:
-        raise ValueError(f"Invalid base64_content: {e}")
+        raise ValueError(f"Invalid base64_content: {e}") from e
 
     max_upload_bytes = 10 * 1024 * 1024
     if len(file_bytes) > max_upload_bytes:
@@ -646,7 +647,7 @@ async def chown_container_file(
 
 async def run_container_exec(
     container_id: str | int = "",
-    cmd: str | list[str] = None,
+    cmd: str | list[str] | None = None,
     ctx: Context = None,
     environment_id: int | None = None,
     user: str | None = None,
@@ -684,7 +685,7 @@ async def run_container_exec(
         body["workingDir"] = working_dir
         
     data = await client.post(
-        f"/api/containers/{encode_path(container_id)}/exec/run", 
+        f"/api/containers/{encode_path(str(container_id))}/exec/run", 
         json=body, 
         params={"envId": await client.resolve_environment_id(environment_id)}
     )

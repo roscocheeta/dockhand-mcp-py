@@ -2,8 +2,10 @@
 SSO and Enterprise Auth tools.
 """
 
-from mcp.server.fastmcp import FastMCP, Context
+from mcp.server.fastmcp import Context, FastMCP
+
 from dockhand_mcp.utils import encode_path, redact_sensitive_dict
+
 
 async def list_oidc_providers(ctx: Context = None) -> list:
     """List configured OIDC providers."""

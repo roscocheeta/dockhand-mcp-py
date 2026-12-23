@@ -2,7 +2,8 @@
 Dashboard and overview tools.
 """
 
-from mcp.server.fastmcp import FastMCP, Context
+from mcp.server.fastmcp import Context, FastMCP
+
 from dockhand_mcp.utils import validate_positive_int
 
 _MAX_ACTIVITY_LIMIT = 500

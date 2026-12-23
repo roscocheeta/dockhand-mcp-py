@@ -3,30 +3,31 @@ Register all Dockhand MCP tools with MCP ToolAnnotations and optional read-only 
 """
 
 import os
-from typing import Any, Callable, Optional
+from collections.abc import Callable
+from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
-from .environments import register_environment_tools
-from .system import register_system_tools
+from .audit import register_audit_tools
+from .auth_providers import register_auth_provider_tools
+from .backups import register_backup_tools
 from .containers import register_container_tools
-from .images import register_image_tools
-from .stacks import register_stack_tools
-from .git_stacks import register_git_stack_tools
+from .dashboard import register_dashboard_tools
+from .environments import register_environment_tools
 from .git_credentials import register_git_credential_tools
 from .git_repositories import register_git_repository_tools
-from .networks import register_network_tools
-from .volumes import register_volume_tools
-from .registries import register_registry_tools
-from .users import register_user_tools
-from .audit import register_audit_tools
-from .dashboard import register_dashboard_tools
+from .git_stacks import register_git_stack_tools
+from .images import register_image_tools
 from .misc import register_misc_tools
+from .networks import register_network_tools
+from .registries import register_registry_tools
 from .security import register_security_tools
-from .auth_providers import register_auth_provider_tools
+from .stacks import register_stack_tools
+from .system import register_system_tools
 from .tags import register_tag_tools
-from .backups import register_backup_tools
+from .users import register_user_tools
+from .volumes import register_volume_tools
 
 _READ_ONLY_PREFIXES = ("get_", "list_", "inspect_")
 _READ_ONLY_EXACT = frozenset({
@@ -220,10 +221,10 @@ class _AnnotatedToolRegistrar:
     def add_tool(
         self,
         fn: Callable[..., Any],
-        name: Optional[str] = None,
-        title: Optional[str] = None,
-        description: Optional[str] = None,
-        annotations: Optional[ToolAnnotations] = None,
+        name: str | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        annotations: ToolAnnotations | None = None,
         **kwargs: Any,
     ) -> None:
         tool_name = name or fn.__name__
@@ -250,10 +251,10 @@ class _AnnotatedToolRegistrar:
 
     def tool(
         self,
-        name: Optional[str] = None,
-        title: Optional[str] = None,
-        description: Optional[str] = None,
-        annotations: Optional[ToolAnnotations] = None,
+        name: str | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        annotations: ToolAnnotations | None = None,
         **kwargs: Any,
     ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
         def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
@@ -275,8 +276,8 @@ class _AnnotatedToolRegistrar:
 
 def register_all_tools(
     mcp: FastMCP,
-    read_only: Optional[bool] = None,
-    disabled_tools: Optional[frozenset[str]] = None,
+    read_only: bool | None = None,
+    disabled_tools: frozenset[str] | None = None,
 ) -> None:
     """Register all tool modules on the FastMCP/MCPServer instance."""
     if read_only is None:

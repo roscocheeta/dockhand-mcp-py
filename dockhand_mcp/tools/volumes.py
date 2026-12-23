@@ -3,12 +3,13 @@ Volume management tools.
 """
 
 from typing import Any
-from mcp.server.fastmcp import FastMCP, Context
+
+from mcp.server.fastmcp import Context, FastMCP
 from pydantic import StrictInt
+
 from dockhand_mcp.utils import (
     encode_path,
     extract_streamed_text,
-    is_sensitive_file_path,
     paginate_items,
     redact_file_content,
     redact_sensitive_dict,
@@ -127,7 +128,7 @@ async def create_volume(
     if isinstance(name, int) and not isinstance(name, bool):
         environment_id, name, ctx = name, str(ctx), environment_id
     client = ctx.request_context.lifespan_context["dockhand"]
-    body = {
+    body: dict[str, Any] = {
         "name": name,
         "driver": driver
     }
@@ -163,6 +164,7 @@ async def browse_volume(
     if isinstance(data, dict) and isinstance(data.get("entries"), list):
         out = dict(data)
         paged = paginate_items(data["entries"], limit=limit, offset=offset)
+        assert isinstance(paged, dict)
         out["entries"] = paged["items"]
         out["total"] = paged["total"]
         out["offset"] = paged["offset"]

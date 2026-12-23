@@ -2,13 +2,17 @@
 Git Repository management tools.
 """
 
-from mcp.server.fastmcp import FastMCP, Context
+from typing import Any
+
+from mcp.server.fastmcp import Context, FastMCP
+
 from dockhand_mcp.utils import (
     encode_path,
     redact_sensitive_dict,
     redact_url_credentials,
     validate_repo_url,
 )
+
 
 async def list_git_repositories(ctx: Context = None) -> list:
     """List Git repositories."""
@@ -36,7 +40,7 @@ async def create_git_repository(name: str, url: str, branch: str, ctx: Context =
     """
     url = validate_repo_url(url)
     client = ctx.request_context.lifespan_context["dockhand"]
-    body = {"name": name, "url": url, "branch": branch}
+    body: dict[str, Any] = {"name": name, "url": url, "branch": branch}
     if credential_id is not None:
         body["credentialId"] = credential_id
     data = await client.post("/api/git/repositories", json=body)
@@ -49,7 +53,7 @@ async def update_git_repository(repository_id: int, ctx: Context = None, name: s
     SSH key credential rather than a username/password credential.
     """
     client = ctx.request_context.lifespan_context["dockhand"]
-    body = {}
+    body: dict[str, Any] = {}
     if name is not None: body["name"] = name
     if url is not None: body["url"] = validate_repo_url(url)
     if branch is not None: body["branch"] = branch

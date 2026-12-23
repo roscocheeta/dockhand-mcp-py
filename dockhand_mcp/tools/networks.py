@@ -2,8 +2,8 @@
 Network management tools.
 """
 
-from typing import Any
-from mcp.server.fastmcp import FastMCP, Context
+from mcp.server.fastmcp import Context, FastMCP
+
 from dockhand_mcp.utils import encode_path, paginate_items, safe_glob_match, strip_nulls, truncate_id
 
 

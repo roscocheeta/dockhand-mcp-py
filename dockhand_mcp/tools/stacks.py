@@ -3,7 +3,9 @@ Stack (Docker Compose) management tools.
 """
 
 from typing import Any
-from mcp.server.fastmcp import FastMCP, Context
+
+from mcp.server.fastmcp import Context, FastMCP
+
 from dockhand_mcp.utils import (
     encode_path,
     paginate_items,
@@ -138,7 +140,7 @@ async def create_stack(
 
     return await client.post_sse("/api/stacks", json=body, params={"env": await client.resolve_environment_id(environment_id)})
 
-async def get_stack_compose(name: str, ctx: Context = None, environment_id: int | None = None) -> dict:
+async def get_stack_compose(name: str, ctx: Context = None, environment_id: int | None = None) -> dict | str | None:
     """Get the docker-compose.yml content for a stack. Inline secret environment variables are redacted."""
     name, ctx, environment_id = _normalize_stack_args(name, ctx, environment_id)
     client = ctx.request_context.lifespan_context["dockhand"]
@@ -206,7 +208,7 @@ async def get_stack_env(name: str, ctx: Context = None, environment_id: int | No
     )
     return redact_sensitive_dict(data)
 
-async def get_stack_env_raw(name: str, ctx: Context = None, environment_id: int | None = None) -> dict:
+async def get_stack_env_raw(name: str, ctx: Context = None, environment_id: int | None = None) -> dict | str | None:
     """Get the raw .env file contents for a stack. Secret values are redacted."""
     name, ctx, environment_id = _normalize_stack_args(name, ctx, environment_id)
     client = ctx.request_context.lifespan_context["dockhand"]
@@ -485,7 +487,7 @@ async def get_stack_deploy_log(
     ctx: Context = None,
     environment_id: int | None = None,
     max_bytes: int = 20480,
-) -> dict:
+) -> dict | str:
     """Get the deployment log text for a specific stack deploy run with secret redaction (truncated to max_bytes, default 20KB)."""
     if isinstance(name, int) and not isinstance(name, bool):
         environment_id, name, run_id, ctx = name, str(run_id), int(ctx), environment_id

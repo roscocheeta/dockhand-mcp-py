@@ -9,28 +9,6 @@ class MockContext:
                 self.lifespan_context = {"dockhand": client}
         self.request_context = LifespanContext(client)
 
-@pytest.mark.asyncio
-async def test_delete_snapshots(mock_client):
-    class MockContext:
-        def __init__(self, client):
-            class LifespanContext:
-                def __init__(self, client):
-                    self.lifespan_context = {"dockhand": client}
-            self.request_context = LifespanContext(client)
-    mock_ctx = MockContext(mock_client)
-    from dockhand_mcp.tools.misc import delete_snapshots
-    with respx.mock:
-        route = respx.post('http://dockhand.test/api/backup/snapshots/batch-delete').mock(
-            return_value=Response(200, json={'success': True, 'deleted': ['1a2b3c4d']})
-        )
-        result = await delete_snapshots(destination_id=3, snapshot_ids=['1a2b3c4d'], ctx=mock_ctx)
-        assert route.called
-        import json
-        payload = json.loads(route.calls.last.request.content)
-        assert payload['destinationId'] == 3
-        assert payload['snapshotIds'] == ['1a2b3c4d']
-        assert result['deleted'] == ['1a2b3c4d']
-
 
 @pytest.mark.asyncio
 async def test_environment_order(mock_client):

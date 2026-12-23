@@ -3,8 +3,10 @@ User and Auth/Token management tools.
 """
 
 from typing import Any
-from mcp.server.fastmcp import FastMCP, Context
+
+from mcp.server.fastmcp import Context, FastMCP
 from pydantic import StrictInt
+
 from dockhand_mcp.utils import encode_path, redact_sensitive_dict
 
 _VALID_MFA_ACTIONS = frozenset({"setup", "verify"})

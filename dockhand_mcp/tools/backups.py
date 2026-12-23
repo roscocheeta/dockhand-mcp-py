@@ -16,7 +16,6 @@ from pydantic import StrictInt
 from dockhand_mcp.utils import (
     encode_path,
     is_secret_key,
-    is_sensitive_file_path,
     paginate_items,
     redact_file_content,
     redact_sensitive_dict,
@@ -142,6 +141,7 @@ def _paginate_nested_list(data: Any, list_key: str, limit: int, offset: int) -> 
     if isinstance(data, dict) and isinstance(data.get(list_key), list):
         out = dict(data)
         paged = paginate_items(data[list_key], limit=limit, offset=offset)
+        assert isinstance(paged, dict)
         out[list_key] = paged["items"]
         out["total"] = paged["total"]
         out["offset"] = paged["offset"]

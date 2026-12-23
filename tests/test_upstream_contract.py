@@ -572,7 +572,6 @@ TOOL_REQUIRED_OVERRIDES: dict[str, dict[str, Any]] = {
     "execute_batch_operation": {"operation": "restart", "container_ids": ["abc123"]},
     "batch_update_containers": {"container_ids": ["abc123"]},
     "batch_delete_backup_snapshots": {"destination_id": 1, "snapshot_ids": ["snap1"]},
-    "delete_snapshots": {"destination_id": 1, "snapshot_ids": ["snap1"]},
     "diff_backup_snapshots": {"destination_id": 1, "snapshot_a": "snap1", "snapshot_b": "snap2"},
     "remove_stack_env_vars": {"stack_name": "demo", "keys": ["FOO"]},
     "update_stack_env": {"stack_name": "demo", "env_vars": [{"key": "FOO", "value": "bar"}]},

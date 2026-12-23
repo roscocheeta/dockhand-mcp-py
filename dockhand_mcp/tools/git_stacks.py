@@ -3,8 +3,10 @@ Git Stack management tools.
 """
 
 from typing import Any
-from mcp.server.fastmcp import FastMCP, Context
+
+from mcp.server.fastmcp import Context, FastMCP
 from pydantic import StrictInt
+
 from dockhand_mcp.utils import (
     encode_path,
     paginate_items,
@@ -22,7 +24,8 @@ _MAX_REVIEW_FILE_BYTES = 65_536
 
 def _compact_git_stack(s: dict) -> dict:
     """Keep only essential fields for token efficiency."""
-    repo = s.get("repository") if isinstance(s.get("repository"), dict) else {}
+    raw_repo = s.get("repository")
+    repo: dict[str, Any] = raw_repo if isinstance(raw_repo, dict) else {}
     raw_url = s.get("Url") or s.get("url") or repo.get("url")
     return {
         "Id": s.get("Id") or s.get("id"),
@@ -237,7 +240,7 @@ async def update_git_stack(stack_id: int | str, ctx: Context = None, branch: str
     """
     client = ctx.request_context.lifespan_context["dockhand"]
     resolved_id = await client.resolve_git_stack_id(stack_id)
-    body = {}
+    body: dict[str, Any] = {}
     if branch is not None: body["branch"] = branch
     if compose_path is not None: body["composePath"] = compose_path
     if env_vars is not None: body["envVars"] = env_vars
@@ -292,7 +295,7 @@ def _sanitize_review_result(
                     for ck in ("content", "oldContent", "newContent"):
                         val = hf_item.get(ck)
                         if isinstance(val, str):
-                            redacted = redact_env_text(val) or ""
+                            redacted = redact_env_text(val) or "" or ""
                             clipped, was_truncated = truncate_utf8_bytes(redacted, max_file_bytes)
                             if was_truncated:
                                 clipped = clipped + f"\n... [TRUNCATED AT {max_file_bytes} BYTES]"
@@ -322,7 +325,7 @@ def _sanitize_review_result(
                 if not include_content:
                     del item[content_key]
                     continue
-                redacted = redact_env_text(val)
+                redacted = redact_env_text(val) or ""
                 if len(redacted) > max_file_bytes:
                     redacted = (
                         redacted[:max_file_bytes]

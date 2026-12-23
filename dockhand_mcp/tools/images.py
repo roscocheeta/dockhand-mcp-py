@@ -3,8 +3,10 @@ Image management tools.
 """
 
 from typing import Any
-from mcp.server.fastmcp import FastMCP, Context
-from dockhand_mcp.utils import encode_path, paginate_items, safe_glob_match, truncate_id, strip_nulls
+
+from mcp.server.fastmcp import Context, FastMCP
+
+from dockhand_mcp.utils import encode_path, paginate_items, safe_glob_match, strip_nulls, truncate_id
 
 
 def _compact_image(img: dict) -> dict:
@@ -87,7 +89,7 @@ async def pull_image(
     if isinstance(image, int):
         environment_id, image, ctx = image, str(ctx), environment_id
     client = ctx.request_context.lifespan_context["dockhand"]
-    body = {"image": image}
+    body: dict[str, Any] = {"image": image}
     if scan_after_pull:
         body["scanAfterPull"] = True
         

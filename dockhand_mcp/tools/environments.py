@@ -2,10 +2,12 @@
 Environment (Docker Host) management tools.
 """
 
-from mcp.server.fastmcp import FastMCP, Context
-from pydantic import StrictInt
-from dockhand_mcp.utils import encode_path, parse_memory_bytes, redact_sensitive_dict
+from typing import Any
 
+from mcp.server.fastmcp import Context, FastMCP
+from pydantic import StrictInt
+
+from dockhand_mcp.utils import encode_path, parse_memory_bytes, redact_sensitive_dict
 
 ENVIRONMENT_CREDENTIAL_FIELDS = {"hawserToken", "tlsKey"}
 _VALID_BUILD_CACHE_PRUNE_MODES = frozenset({"dangling", "all"})
@@ -116,7 +118,7 @@ async def update_environment(
     ⚠️ SECURITY WARNING: Passing tls_key or hawser_token exposes secrets in plain text within your chat history.
     """
     client = ctx.request_context.lifespan_context["dockhand"]
-    body = {}
+    body: dict[str, Any] = {}
     if name is not None:
         body["name"] = name
     if connection_type is not None:
