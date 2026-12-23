@@ -46,7 +46,7 @@ _READ_ONLY_COMPATIBLE = frozenset({
     "export_vulnerabilities",
 })
 
-_DESTRUCTIVE_PREFIXES = ("delete_", "remove_", "prune_", "down_", "reset_", "exec_", "stop_", "restart_")
+_DESTRUCTIVE_PREFIXES = ("delete_", "remove_", "prune_", "down_", "reset_", "exec_", "stop_", "restart_", "convert_")
 _DESTRUCTIVE_EXACT = frozenset({
     "run_container_exec",
     "create_container_path",
@@ -62,9 +62,11 @@ _DESTRUCTIVE_EXACT = frozenset({
     "deploy_stack",
     "deploy_git_stack",
     "deploy_git_repository",
+    "sync_git_stack",
     "sync_and_deploy_git_stack",
     "relocate_stack",
     "execute_batch_operation",
+    "update_environment",
     "update_environment_build_cache_prune_settings",
     "trigger_environment_build_cache_prune",
     "run_schedule",
@@ -83,6 +85,98 @@ _DESTRUCTIVE_EXACT = frozenset({
     "manage_user_mfa",
     "disable_user_mfa",
     "export_vulnerabilities",
+    "update_user",
+    "assign_user_role",
+    "update_role",
+    "update_general_settings",
+    "set_auto_update",
+})
+
+# Explicit allowlist of reviewed non-destructive mutating tools.
+# Any unknown non-read-only tool defaults to destructiveHint=True (fail-safe).
+_NON_DESTRUCTIVE_MUTATORS = frozenset({
+    "adopt_stack",
+    "attach_environment_notification",
+    "check_container_updates",
+    "clone_volume",
+    "connect_container_to_network",
+    "create_backup_config",
+    "create_backup_destination",
+    "create_container",
+    "create_environment",
+    "create_git_credential",
+    "create_git_repository",
+    "create_git_stack",
+    "create_hawser_token",
+    "create_network",
+    "create_notification",
+    "create_registry",
+    "create_role",
+    "create_secret_provider",
+    "create_stack",
+    "create_tag",
+    "create_token",
+    "create_user",
+    "create_volume",
+    "dismiss_exposure_warning",
+    "pause_container",
+    "preview_backup_restore",
+    "probe_secret_provider",
+    "pull_image",
+    "push_image",
+    "release_volume_browser",
+    "rename_container",
+    "scan_all_vulnerabilities",
+    "scan_image",
+    "scan_stacks",
+    "set_container_scheduled_actions",
+    "set_default_secret_provider",
+    "set_environment_order",
+    "set_grid_preferences",
+    "set_language_preference",
+    "set_minimum_release_age",
+    "set_pinned_digest_report",
+    "set_preferences",
+    "set_stack_tags",
+    "set_tag_order",
+    "start_container",
+    "start_stack",
+    "sync_git_repository",
+    "tag_image",
+    "test_backup_destination",
+    "test_environment",
+    "test_git_repository",
+    "test_ldap_provider",
+    "test_notification",
+    "test_oidc_provider",
+    "test_registry",
+    "test_secret_provider",
+    "toggle_schedule",
+    "toggle_system_schedule",
+    "trigger_test_notification",
+    "unpause_container",
+    "update_backup_config",
+    "update_backup_destination",
+    "update_config_set",
+    "update_environment_disk_warning",
+    "update_environment_notification",
+    "update_environment_remote_stacks_dir",
+    "update_environment_report_settings",
+    "update_environment_timezone",
+    "update_environment_update_check_settings",
+    "update_git_credential",
+    "update_git_repository",
+    "update_git_stack",
+    "update_registry",
+    "update_scanner_settings",
+    "update_schedule_settings",
+    "update_secret_provider",
+    "update_semver_settings",
+    "update_tag",
+    "update_theme_settings",
+    "validate_stack_compose",
+    "validate_stack_env",
+    "verify_backup_destination",
 })
 
 
@@ -92,8 +186,12 @@ def is_read_only_tool(tool_name: str) -> bool:
 
 
 def is_destructive_tool(tool_name: str) -> bool:
-    """Return True if the tool deletes resources, overwrites files, or runs container exec."""
-    return tool_name.startswith(_DESTRUCTIVE_PREFIXES) or tool_name in _DESTRUCTIVE_EXACT
+    """Return True if the tool is destructive (unknown non-read-only tools default to destructive)."""
+    if is_read_only_tool(tool_name):
+        return False
+    if tool_name.startswith(_DESTRUCTIVE_PREFIXES) or tool_name in _DESTRUCTIVE_EXACT:
+        return True
+    return tool_name not in _NON_DESTRUCTIVE_MUTATORS
 
 
 def get_tool_annotations(tool_name: str) -> ToolAnnotations:

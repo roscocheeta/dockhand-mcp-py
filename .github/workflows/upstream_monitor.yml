@@ -2,7 +2,7 @@ name: Check Upstream Releases
 
 on:
   schedule:
-    # Run at 10:00 AM UTC every day
+    # Run at 10:00 AM UTC every Monday
     - cron: '0 10 * * 1'
   workflow_dispatch: # Allow manual triggering
 
@@ -15,7 +15,7 @@ jobs:
     
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
 
       - name: Fetch latest release from Finsys/dockhand

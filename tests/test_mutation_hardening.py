@@ -147,13 +147,10 @@ EXPECTED_READ_ONLY = frozenset({
 
 EXPECTED_MUTATING_NON_DESTRUCTIVE = frozenset({
     "adopt_stack",
-    "assign_user_role",
     "attach_environment_notification",
     "check_container_updates",
     "clone_volume",
     "connect_container_to_network",
-    "convert_git_stack_to_local",
-    "convert_stack_to_git",
     "create_backup_config",
     "create_backup_destination",
     "create_container",
@@ -183,7 +180,6 @@ EXPECTED_MUTATING_NON_DESTRUCTIVE = frozenset({
     "scan_all_vulnerabilities",
     "scan_image",
     "scan_stacks",
-    "set_auto_update",
     "set_container_scheduled_actions",
     "set_default_secret_provider",
     "set_environment_order",
@@ -197,7 +193,6 @@ EXPECTED_MUTATING_NON_DESTRUCTIVE = frozenset({
     "start_container",
     "start_stack",
     "sync_git_repository",
-    "sync_git_stack",
     "tag_image",
     "test_backup_destination",
     "test_environment",
@@ -214,36 +209,35 @@ EXPECTED_MUTATING_NON_DESTRUCTIVE = frozenset({
     "update_backup_config",
     "update_backup_destination",
     "update_config_set",
-    "update_environment",
     "update_environment_disk_warning",
     "update_environment_notification",
     "update_environment_remote_stacks_dir",
     "update_environment_report_settings",
     "update_environment_timezone",
     "update_environment_update_check_settings",
-    "update_general_settings",
     "update_git_credential",
     "update_git_repository",
     "update_git_stack",
     "update_registry",
-    "update_role",
     "update_scanner_settings",
     "update_schedule_settings",
     "update_secret_provider",
     "update_semver_settings",
     "update_tag",
     "update_theme_settings",
-    "update_user",
     "validate_stack_compose",
     "validate_stack_env",
     "verify_backup_destination",
 })
 
 EXPECTED_DESTRUCTIVE = frozenset({
+    "assign_user_role",
     "batch_delete_backup_snapshots",
     "batch_update_containers",
     "chown_container_file",
     "clear_scanner_cache",
+    "convert_git_stack_to_local",
+    "convert_stack_to_git",
     "create_container_path",
     "delete_backup_config",
     "delete_backup_destination",
@@ -304,21 +298,27 @@ EXPECTED_DESTRUCTIVE = frozenset({
     "run_backup_destination_task",
     "run_container_exec",
     "run_schedule",
+    "set_auto_update",
     "stop_backup_config",
     "stop_backup_restore",
     "stop_container",
     "stop_stack",
     "sync_and_deploy_git_stack",
+    "sync_git_stack",
     "trigger_environment_build_cache_prune",
     "trigger_environment_image_prune",
     "trigger_self_update",
     "update_container",
     "update_container_runtime",
+    "update_environment",
     "update_environment_build_cache_prune_settings",
     "update_environment_image_prune_settings",
+    "update_general_settings",
+    "update_role",
     "update_stack_compose",
     "update_stack_env",
     "update_stack_env_raw",
+    "update_user",
     "upload_container_file",
     "write_container_file_content",
 })
@@ -761,3 +761,15 @@ async def test_planted_response_secrets_kill_redaction_mutants(mock_ctx):
         )
         res_v107 = await get_volume(volume_name="data", environment_id=1, ctx=mock_ctx)
         assert "vol_107" not in json.dumps(res_v107)
+
+
+def test_unknown_mutating_tool_defaults_to_destructive():
+    """Fail-safe: any unknown non-read-only tool must default to destructiveHint=True."""
+    from dockhand_mcp.tools import get_tool_annotations, is_destructive_tool
+
+    assert is_destructive_tool("get_anything") is False
+    assert is_destructive_tool("brand_new_unknown_mutator") is True
+    ann = get_tool_annotations("brand_new_unknown_mutator")
+    assert ann.readOnlyHint is False
+    assert ann.destructiveHint is True
+
